@@ -1,0 +1,541 @@
+---
+title: "Lab 7: Correlation and Regression"
+subtitle: "URP 506 Planning Methods"
+author: "Zhixuan Qi"
+date: "Fall 2026"
+date-format: "[Fall] YYYY"
+format:
+  revealjs:
+    theme: default
+    slide-number: true
+    code-line-numbers: false
+    fig-width: 9
+    fig-height: 4.2
+    fig-align: center
+execute:
+  echo: true
+  warning: false
+  message: false
+---
+
+```{r}
+#| label: setup
+#| include: false
+library(ggplot2)
+library(dplyr)
+library(corrplot)
+
+# shared look for every plot in the deck (same as Lab 4, 5, and 6)
+teal <- c(light = "#c3f3ec", mid1 = "#92ebe0", mid2 = "#4dd8c8", dark = "#35cdb9")
+navy <- "#1f3a60"
+accent <- "#e8702a"   # highlight color for picked-out points
+
+theme_lab <- theme_classic(base_size = 18) +
+  theme(axis.line = element_line(linewidth = 0.8))
+
+# print summary(lm) from "Coefficients:" down, so it fits on a slide
+show_fit <- function(model) {
+  out <- capture.output(summary(model))
+  out <- out[grep("^Coefficients", out):length(out)]
+  cat(out[out != ""], sep = "\n")
+}
+
+# same data and models as the handout
+chainness_joined <- read.csv("chainness_by_MSA_joined.csv")
+continuous_vars <- chainness_joined |>
+  select(chain_pct, trump_pct, median_income, pop_density, walkscore)
+cor_matrix <- cor(continuous_vars)
+
+m <- lm(chain_pct ~ walkscore, data = chainness_joined)
+m_vote <- lm(chain_pct ~ majority_vote, data = chainness_joined)
+m_trump <- lm(chain_pct ~ trump_pct, data = chainness_joined)
+m2 <- lm(chain_pct ~ trump_pct + walkscore, data = chainness_joined)
+m3 <- lm(chain_pct ~ majority_vote + walkscore, data = chainness_joined)
+
+r2 <- function(model) round(summary(model)$r.squared, 3)
+```
+
+## Roadmap
+
+1. Logistics
+2. Take a step back
+3. Correlation
+4. Bivariate regression
+5. Multiple regression
+6. R-squared and writing it up
+
+# Logistics
+
+## Logistics
+
+- **Lab 7 due:** Thu 10/22, 10:00 AM
+- **Two new packages** today. Install them once, before you start:
+
+```{r}
+#| eval: false
+install.packages(c("corrplot", "plotly"))
+```
+
+- **Course site:** [navxihziq.github.io/urp-506-lab](https://navxihziq.github.io/urp-506-lab/)
+
+# Take a Step Back
+
+## What are we really asking?
+
+**Hard:** What **makes** a place have more chains? (cause)
+
+**Doable:** What **goes along with** more chains? (association)
+
+::: {.fragment}
+Labs 5--7 all answer the doable one! It would be awesome if Taubman offers something tackles the first :((
+:::
+
+::: {.notes}
+The question everyone wants answered is causal: if a city became more walkable, would it get fewer chains? Our data can't say. Walkable cities differ from car-oriented ones in density, income, politics, all at once, and we can't randomly assign walk scores. What we can do is find what goes along with chainness, and how strongly. That's a good first step, and it's why we say "associated with", not "leads to".
+:::
+
+## What we've done so far
+
+::: {style="font-size: 80%;"}
+| Lab | Question | Method |
+|---|---|---|
+| 5 | Do Trump and Clinton MSAs differ in `chain_pct`? | t-test |
+| 6 | Do low / middle / high walkability MSAs differ? | ANOVA |
+| 6 | Are chain level and walkability level related? | Chi-square |
+:::
+
+All compare **groups**: a walk score of 40 and 60 can land in the same bin.
+
+::: {.fragment}
+**Today:** use the numbers directly!!
+:::
+
+::: {.notes}
+Same data, same question each week. Binning threw information away: within a bin, every MSA looks the same. Today's methods work on the numbers as they are: correlation (how strongly), bivariate regression (how much per point), multiple regression (what still matters once we account for the rest).
+:::
+
+## Match the method to the variables
+
+::: {style="font-size: 75%;"}
+| Outcome | Predictor | Method | Lab |
+|---|---|---|---|
+| Continuous (a mean) | 2 groups | t-test, `t.test()` | 5 |
+| Continuous (a mean) | 3+ groups | ANOVA, `aov()` | 6 |
+| Categorical (counts) | categorical | Chi-square, `chisq.test()` | 6 |
+| Continuous | continuous | Correlation, `cor()` | 7 |
+| Continuous | one or more, any type | Linear regression, `lm()` | 7 |
+:::
+
+::: {.fragment}
+**Check-in:** Is a tract's median rent related to its distance from downtown? And by how many **dollars per mile**?
+:::
+
+::: {.fragment}
+**Correlation** answers the first part (strength and direction). **Regression** answers the second (dollars per mile).
+:::
+
+::: {.notes}
+Bridge from the last two weeks. Up to now the predictor was always a set of groups. Today the predictor can be a number. Correlation gives one number for how tightly two variables move together. Regression gives an equation: how much the outcome changes per unit of the predictor. Regression also handles groups, and we'll see it reproduces last week's t-test.
+:::
+
+# Correlation
+
+## Correlation: strength and direction
+
+```{r}
+#| eval: false
+continuous_vars <- chainness_joined |>
+  select(chain_pct, trump_pct, median_income, pop_density, walkscore)
+cor(continuous_vars)
+```
+
+::: {style="font-size: 65%;"}
+```{r}
+#| echo: false
+round(cor_matrix, 2)
+```
+:::
+
+- $r$ runs from $-1$ to $1$. **Sign** = direction, **size** = strength
+- `cor()` gives the **Pearson** correlation by default, and only takes numeric columns, so `select()` first
+
+::: {.notes}
+The matrix is symmetric and the diagonal is always 1, so read half of it. First row: Trump share goes with more chains (0.39); income, density, and walk score go with fewer (-0.43, -0.38, -0.47). All moderate. If you leave MSA_NAME or majority_vote in, cor() errors with "'x' must be numeric".
+:::
+
+## Seeing the matrix with `corrplot()`
+
+::: {.columns}
+::: {.column width="55%"}
+```{r}
+#| label: fig-corrplot
+#| echo: false
+#| fig-width: 6
+#| fig-height: 5.5
+labels <- c("Pct Chain", "Pct Voted for Trump", "Median Income", "Population Density", "Walk Score")
+colnames(cor_matrix) <- labels
+rownames(cor_matrix) <- labels
+corrplot(cor_matrix, method = "color", addCoef.col = "black", tl.cex = 0.8)
+```
+:::
+::: {.column width="45%"}
+```{r}
+#| eval: false
+library(corrplot)
+corrplot(cor_matrix,
+         method = "color",
+         addCoef.col = "black",
+         tl.cex = 0.8)
+```
+
+::: {.fragment}
+**Check-in:** Which pair is most strongly correlated?
+
+**Density and walk score**, $r = 0.73$. Not "moderate" as the handout says.
+:::
+:::
+:::
+
+::: {.notes}
+Blue is positive, red is negative, darker is stronger. Denser MSAs are more walkable, which makes sense. This matters next week: when two predictors are this correlated, putting both in one regression causes problems (multicollinearity).
+:::
+
+## What correlation can't tell you
+
+- **How much**: $r = -0.47$ doesn't say how many points of chain_pct go with one point of walk score
+- **Why**: ice cream sales correlate with drownings. Summer drives both
+
+::: {.fragment}
+Regression fixes the first. Once again, unfortunately **nothing** in this course fixes the second, since the data are observational.
+:::
+
+::: {.notes}
+Two separate gaps. Regression gives a slope with units, which correlation can't. But regression on observational data is still association. Keep that in mind when you write "leads to" later.
+:::
+
+# Bivariate Regression
+
+## Fitting a line
+
+```{r}
+#| label: fig-fit
+#| echo: false
+#| fig-height: 3.6
+# a few example residuals: in each walkscore bin, one point moderately
+# above the line or below it (alternating), so both directions show up
+fit_df <- chainness_joined |>
+  mutate(fitted = fitted(m), resid = resid(m),
+         bin = cut(walkscore, breaks = seq(15, 63, length.out = 9), labels = FALSE))
+picks <- fit_df |>
+  filter(!is.na(bin)) |>
+  group_by(bin) |>
+  mutate(target = quantile(resid, if (first(bin) %% 2 == 1) 0.85 else 0.15)) |>
+  slice_min(abs(resid - target), n = 1, with_ties = FALSE) |>
+  ungroup()
+
+ggplot(fit_df, aes(x = walkscore, y = chain_pct)) +
+  geom_point(colour = "grey75", size = 2) +
+  geom_smooth(method = "lm", formula = y ~ x, se = FALSE, colour = navy, linewidth = 1.2) +
+  geom_segment(data = picks, aes(xend = walkscore, yend = fitted),
+               colour = accent, linewidth = 0.8) +
+  geom_point(data = picks, colour = accent, size = 2.5) +
+  labs(x = "Walk Score", y = "chain_pct") +
+  theme_lab
+```
+
+$$\widehat{\text{chain\_pct}} = 0.565 - 0.0043 \times \text{walkscore}$$
+
+Each orange line is a **residual** (actual $-$ predicted). `lm()` picks the line with the smallest sum of **squared** residuals.
+
+::: {.notes}
+One predictor, one outcome. Every point has a vertical gap to the line; I've drawn a few. Points above the line have positive residuals, below have negative. lm() squares every gap and adds them up, and the fitted line is the one that makes that total as small as possible -- that's why it's called ordinary least squares (OLS). Before fitting, always look at the scatterplot: is the pattern roughly a line, and are there outliers? The handout uses plotly to hover over points and see which MSA each one is.
+:::
+
+## Running `lm()`
+
+```{r}
+#| eval: false
+m <- lm(chain_pct ~ walkscore, data = chainness_joined)
+summary(m)
+```
+
+::: {style="font-size: 65%;"}
+```{r}
+#| echo: false
+show_fit(m)
+```
+:::
+
+- `outcome ~ predictor`, same formula as `aov()`
+- **Estimate**: the coefficient. **Pr(>|t|)**: its $p$-value ($H_0$: coefficient = 0)
+- **Multiple R-squared**: share of variation explained
+
+::: {.notes}
+Three things to pull out of every summary: the estimate, its p-value, and R-squared. Residual standard error and the F-statistic are optional for this class. The p-value is the probability of an estimate at least this far from 0 if the true coefficient were 0.
+:::
+
+## Per one unit of what?
+
+$-0.004348$ per **one unit** of walk score. What is one unit?
+
+::: {style="font-size: 55%;"}
+| Column | What it is | One unit |
+|---|---|---|
+| `chain_pct` | share of restaurants that are chains | 1 = 100 points (0.01 = 1 point) |
+| `trump_pct` | share of 2016 votes for Trump | 1 = 100 points (0.01 = 1 point) |
+| `majority_vote` | `"Trump"` or `"Clinton"` | a category, no unit |
+| `median_income` | median household income | $1 |
+| `pop_density` | population density | 1 person per unit area |
+| `walkscore` | Walk Score, 0 to 100 | 1 point |
+:::
+
+::: {.fragment}
+The default unit isn't always the useful one. Who cares about a **$1** change in income?
+:::
+
+::: {.notes}
+Every coefficient is "per one unit" of the predictor, in the units of the outcome. So you need both units to say anything. Here one unit of walkscore is one point, and chain_pct is a 0-1 proportion, so -0.004348 is 0.43 percentage points per point. Both percent columns are stored as proportions from 0 to 1, which is the source of most interpretation mistakes today. We'll come back to the $1 problem when we change units.
+:::
+
+## Reading a continuous coefficient
+
+Build the sentence one piece at a time:
+
+::: {style="font-size: 70%;"}
+| Step | Ask | Here |
+|---|---|---|
+| 1 | What is one unit of x? | one **point** of Walk Score |
+| 2 | What is y? | chain_pct |
+| 3 | Sign of the estimate? | $-$ -> **decrease** |
+| 4 | Size, in y's units? | $0.004348 \times 100$ = **0.43 percentage points** |
+| 5 | Significant? | p < 0.001 |
+:::
+
+::: {.fragment}
+"For every **one-point** increase in Walk Score, chain_pct is expected to **decrease** by **0.43 percentage points** (p < 0.001)."
+:::
+
+::: {.fragment}
+Skip the intercept: it's chain_pct at Walk Score **0**, and no MSA is near 0.
+:::
+
+::: {.notes}
+Xiaofan's template is: for every one-unit increase in x, y is expected to increase/decrease by the estimate. Students lose points on steps 1 and 4 most. Step 4: chain_pct is a 0-1 proportion, so multiply by 100 to get percentage points. Going from 45% to 44.57% is a drop of 0.43 percentage points; a 0.43% drop would be 45% to 44.81%. The intercept is needed to draw the line, but the lowest walk score is about 9, so interpreting it is extrapolating outside the data.
+:::
+
+## A categorical predictor
+
+```{r}
+#| eval: false
+lm(chain_pct ~ majority_vote, data = chainness_joined)
+```
+
+::: {style="font-size: 65%;"}
+```{r}
+#| echo: false
+show_fit(m_vote)
+```
+:::
+
+- R makes a 0/1 column for **Trump**. **Clinton** is the reference (first alphabetically)
+- Intercept = Clinton mean (0.392). `majority_voteTrump` = Trump mean **minus** Clinton mean
+
+::: {.notes}
+Categorical predictors get turned into dummy variables. The level left out is the reference, and every coefficient is a difference from it. So the predicted chain_pct is 0.392 for Clinton MSAs and 0.392 + 0.044 = 0.437 for Trump MSAs: exactly the two group means. To change the reference, use relevel(factor(majority_vote), ref = "Trump").
+:::
+
+## Reading a categorical coefficient
+
+Compared to [reference group], [y] is expected to be [estimate] [higher/lower] when [x] is [category] (p = [p]).
+
+::: {.fragment}
+Compared to **Clinton-majority** MSAs, chain_pct is expected to be **4.4 percentage points higher** in Trump-majority MSAs (p < 0.001).
+:::
+
+::: {.fragment}
+Look familiar? It's the **Lab 5 t-test**. Same $t$ (5.04) and $p$ with `t.test(chain_pct ~ majority_vote, data = chainness_joined, var.equal = TRUE)`.
+:::
+
+::: {.notes}
+A regression with one two-level predictor is the equal-variance (Student's) t-test. The default t.test() is Welch's, which doesn't assume equal variances, so its p-value is slightly different (7.78e-07 vs 7.34e-07). Same conclusion either way.
+:::
+
+# Multiple Regression
+
+## Adding a second predictor
+
+```{r}
+#| eval: false
+m2 <- lm(chain_pct ~ trump_pct + walkscore, data = chainness_joined)
+```
+
+::: {style="font-size: 65%;"}
+```{r}
+#| echo: false
+show_fit(m2)
+```
+:::
+
+For every one-unit increase in [x], [y] is expected to [increase/decrease] by [estimate], **holding other variables constant**.
+
+::: {.notes}
+Add predictors with +. Each coefficient is now the change in chain_pct for one unit of that predictor among MSAs with the same value of the other predictor. That's what "holding constant" means, and it's the phrase people forget most often. The handout calls this multivariate regression; the more precise name is multiple regression.
+:::
+
+## Two predictors = a plane
+
+```{r}
+#| label: fig-plane
+#| echo: false
+# fitted plane from m2 on a grid
+grid_t <- seq(min(chainness_joined$trump_pct), max(chainness_joined$trump_pct), length.out = 25)
+grid_w <- seq(min(chainness_joined$walkscore), max(chainness_joined$walkscore), length.out = 25)
+plane <- outer(grid_w, grid_t, function(w, t) predict(m2, data.frame(trump_pct = t, walkscore = w)))
+
+# walk score held at its median: the slope along this line is the trump_pct coefficient
+w_med <- median(chainness_joined$walkscore)
+held <- data.frame(trump_pct = grid_t, walkscore = w_med)
+held$chain_pct <- predict(m2, held)
+
+plotly::plot_ly(height = 480) |>
+  plotly::add_markers(data = chainness_joined, x = ~trump_pct, y = ~walkscore, z = ~chain_pct,
+                      marker = list(size = 3, color = "#bfbfbf"), name = "MSAs",
+                      text = ~MSA_NAME, hoverinfo = "text") |>
+  plotly::add_surface(x = grid_t, y = grid_w, z = plane, opacity = 0.7, showscale = FALSE,
+                      colorscale = list(c(0, 1), c(teal[["mid2"]], navy)),
+                      hoverinfo = "skip", name = "fitted plane") |>
+  plotly::add_paths(data = held, x = ~trump_pct, y = ~walkscore, z = ~chain_pct,
+                    line = list(color = accent, width = 8), name = "walk score held at median",
+                    hoverinfo = "skip") |>
+  plotly::layout(showlegend = FALSE, margin = list(l = 0, r = 0, t = 0, b = 0),
+                 scene = list(xaxis = list(title = "trump_pct"),
+                              yaxis = list(title = "walkscore"),
+                              zaxis = list(title = "chain_pct"),
+                              camera = list(eye = list(x = 1.6, y = -1.6, z = 0.8))))
+```
+
+::: {style="font-size: 60%;"}
+Drag to rotate. **Orange line:** walk score fixed, trump_pct varies. Its slope is the trump_pct coefficient (0.140).
+:::
+
+::: {.notes}
+One predictor gives a line; two give a plane. Each MSA is a grey dot; hover to see its name. The plane is m2's prediction for every combination of Trump share and walk score. Walk along the orange line: walk score stays put at its median (about 33), only Trump share changes, and chain_pct rises at 0.140 per unit. That's exactly what "holding walk score constant" means. Because the plane is flat, the slope is the same at any walk score you pick, which is why there's one coefficient. Rotate to look down the walkscore axis to see the walkscore slope (-0.0034 per point). With three or more predictors we can't draw it anymore, but the idea is the same.
+:::
+
+## Check-in
+
+`trump_pct`: estimate $= 0.140$, $p = 7.53 \times 10^{-5}$
+
+Interpret it for a **10-point** increase in Trump vote share.
+
+::: {.fragment}
+One unit of trump_pct = 0 to 100%. So 10 points = 0.1 units: $0.140 \times 0.1 = 0.014$.
+
+For every 10-point increase in Trump vote share, chain_pct is expected to increase by **1.4 percentage points**, **holding Walk Score constant** (p < 0.001).
+:::
+
+::: {.notes}
+Two unit traps in one sentence: the predictor is a 0-1 proportion, and so is the outcome. A "one-unit" increase in trump_pct is going from 0% to 100% Trump, which no MSA does. Scale to something realistic.
+:::
+
+## Changing the unit
+
+```{r}
+chainness_joined <- chainness_joined |>
+  mutate(trump_pct100 = trump_pct * 100)   # now 1 unit = 1 point
+coef(lm(chain_pct ~ trump_pct100 + walkscore, data = chainness_joined))
+```
+
+- Coefficient $\div$ 100. $p$-values and R-squared **don't change**
+- Q1 asks you to do this for `median_income`, so 1 unit = **$10,000**
+
+::: {.notes}
+Rescaling a predictor just rescales its coefficient. Multiply the predictor by 100 and the coefficient shrinks by 100. The fit, the p-values, and R-squared stay exactly the same. Pick the unit that makes the sentence meaningful, and say what the unit is in the write-up.
+:::
+
+## Categorical + continuous
+
+```{r}
+#| eval: false
+m3 <- lm(chain_pct ~ majority_vote + walkscore, data = chainness_joined)
+```
+
+::: {style="font-size: 65%;"}
+```{r}
+#| echo: false
+show_fit(m3)
+```
+:::
+
+- `majority_voteTrump`: $p$ = 0.0699 > 0.05 -> **not significant** once Walk Score is held constant
+- The handout's summary says "both" are significant. Check the $p$ before you write "significant"
+
+::: {.notes}
+Alone, majority_vote was highly significant. Holding walk score constant, the Trump-Clinton gap shrinks from 4.4 to 1.6 points and isn't significant at 0.05. Trump-majority MSAs tend to be less walkable (r = -0.50 between trump_pct and walkscore), so a lot of the gap was walkability. trump_pct survives in m2 because a continuous share carries more information than a yes/no category.
+:::
+
+# R-squared
+
+## R-squared
+
+The model explains [R-squared $\times$ 100]% of the variation in [y].
+
+::: {style="font-size: 75%;"}
+| Model | R-squared |
+|---|---|
+| `walkscore` | `r r2(m)` |
+| `majority_vote` | `r r2(m_vote)` |
+| `trump_pct` | `r r2(m_trump)` |
+| `trump_pct + walkscore` | `r r2(m2)` |
+| `majority_vote + walkscore` | `r r2(m3)` |
+:::
+
+- `trump_pct` alone explains 15.4%, but adds only **3.2 points** on top of walkscore. The two overlap
+- R-squared is **not** significance: `majority_vote` has R-squared 0.063 and $p$ < 0.001
+
+::: {.notes}
+R-squared answers how much of the variation is explained, not whether a relationship is real. A weak but real relationship can have tiny R-squared and a tiny p-value. R-squared never goes down when you add a predictor, even a useless one, so when you compare models with different numbers of predictors (Q3), look at adjusted R-squared too. trump_pct-only isn't in the handout; I added it so the "adds 3.2 points" comparison has something to compare to.
+:::
+
+# Writing Up the Result
+
+## Don't get graded down
+
+1. **Spell out the unit**: "one-point increase in Walk Score", not "one-unit increase"
+2. **Scale the estimate** to that unit ($1 vs. $10,000)
+3. **Get the direction right**: + -> increase, $-$ -> decrease
+4. **Categorical**: name the reference group
+5. **Multiple regression**: "holding other variables constant"
+6. **Report** the $p$-value and R-squared
+
+::: {.notes}
+This is Xiaofan's checklist. Every practice question answer should hit all six.
+:::
+
+## Three traps (the handout falls into them)
+
+**1. Percent vs. percentage points.** chain_pct is 0--1, so $-0.0043$ = 0.43 **points**.
+
+**2. "Leads to"** -> say **"is associated with"**. Observational data can't show cause.
+
+**3. R-squared $\neq$ significance.** The $p$-value tells you if it's significant; R-squared tells you how much is explained.
+
+::: {.notes}
+These are the purple comments in the handout. Trap 1 shows up in every example interpretation there. Trap 2: walkable MSAs differ from car-oriented ones in density, income, age of the city, and more, so walk score could be standing in for any of them. Trap 3: the handout says "while this indicates a significant relationship" right after the R-squared, which mixes the two up.
+:::
+
+# Next
+
+## Next
+
+1. Install `corrplot` and `plotly` if you haven't
+2. Do the practice questions: add `median_income` (in **$10,000**) to `m2`
+3. **Self-check for Q2**: the `trump_pct` estimate should drop from 0.140 to about **0.100**
+4. **Q3**: compare R-squared *and* adjusted R-squared with `m2`
+5. Complete the quiz: **Canvas -> Assignments -> Lab 7**, due by next lab
+
+Feel free to leave once you're done.
+
+::: {.notes}
+If trump_pct didn't change, median_income isn't in the model. If the median_income estimate looks tiny (like -0.000002), the rescaling didn't happen: divide by 10000, don't multiply. For Q2, use the checklist: unit, direction, holding constant, p-value.
+:::

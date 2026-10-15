@@ -1,0 +1,359 @@
+---
+title: "Lab7: Correlation and Bivariate Regression"
+output: html_document
+editor_options: 
+  chunk_output_type: console
+---
+
+**Xiaofan Liang** 
+**August 7th, 2025**
+
+**and Zhixuan Qi**
+**Updated on Oct 14th, 2026**
+
+## Learning Objectives
+By the end of this practical lab you will be able to:
+
+* Run and visualize correlation matrices 
+* Conduct bivariate regression analysis on categorical and continuous variables and interpret the outcomes
+* Conduct multivariate regression analysis on categorical and continuous variables and interpret the outcomes
+
+**CHEATSHEETS!** You are encouraged to download RStudio Cheatsheets. You can find them on RStudio website [here](https://posit.co/resources/cheatsheets/?type=posit-cheatsheets/), or a comprehensive list (more than what has been listed) [here](https://github.com/rstudio/cheatsheets/). For example, here you can find [base R syntax](https://rstudio.github.io/cheatsheets/base-r.pdf), [dplyr](https://rstudio.github.io/cheatsheets/data-transformation.pdf) (which contains most of the functions for data wrangling in tidyverse), and [ggplot2](https://rstudio.github.io/cheatsheets/data-visualization.pdf).  
+New functions are summarized below: 
+
+Functions              [Package If Any] Tasks   
+--------               --------------
+`cor()`                Performs correlation of `x` and `y`, which can be vectors, matrices, or dataframes 
+`corrplot()`           [corrplot] Visualizes correlation matrices 
+`lm()`                 Builds a linear regression model 
+`summary()`            Provides a summary of linear regression model outcomes 
+--------        --------------
+
+## Correlation 
+
+Correlation measures the strength and direction of the relationship between two continuous variables. Different from ANOVA and Chi-square tests which compare between groups, correlation compares between continuous variables. A high correlation between two variables indicates potential causation, but is NOT EQUAL to causation. For instance, ice cream sales highly correlate with drowning incidents but it does not mean that selling ice creams leads to drowning incidents or vice versa. 
+
+Correlation is often used as a first method to see relationships in your data. Which variables are likely to have any relevance to your dependent variables? Correlation can help answer that. Additionally, it's important to check correlations before running regressions to understand potential multicollinearity issues. We will go into more details of multicollinearity next week. 
+
+Here, let's apply correlation to answer a simple question: **What socioeconomic variables are associated with MSAs' percent chain?**  
+
+### Set Environment and Import Data 
+```{r message=FALSE}
+# set environment 
+#setwd("/Users/xfliang/University of Michigan Dropbox/Xiaofan Liang/UM_Teaching/URP506_F25/Lab/Lab7/")
+# load tidyverse libraries 
+library(tidyverse)
+# import data
+chainness_joined <- read.csv('chainness_by_MSA_joined.csv')
+head(chainness_joined)
+```
+
+### Run Correlation 
+
+We can use `cor()` function to create a correlation matrix for continuous variables in `chainness_joined` dataset. This function only processes vector, matrix, or data frame that are numeric (aka continuous variables). Thus, we will have to first subset the `chainness_joined` to columns that are numeric. 
+
+<span style="color:purple">[zhixuan's comment]: `cor()` computes the *Pearson* correlation coefficient by default (`method = "pearson"`), which is the one we use in this class. So if a question asks for the Pearson correlation between two columns, `cor(chainness_joined$[x], chainness_joined$[x])` is all you need.</span>
+
+```{r}
+continuous_vars <- chainness_joined %>% select(c(chain_pct, trump_pct, median_income, pop_density, walkscore))
+cor_matrix <- cor(continuous_vars)
+cor_matrix
+```
+
+**Interpretation**
+
+As you can see, the correlation matrix is completely symmetric, so we only need to interpret half of it. Let's interpret the results by rows. The first row shows correlation values with variable `chain_pct`. Not surprisingly, its correlation with itself is equal to 1. Additionally, as we have learned from previous labs, the correlation shows that percent of population voted for Trump positively correlates with percent chain (cor=0.39), while income (cor=-0.43), population density (cor=-0.38), and walkability (cor=-0.47) negatively correlate with percent chain. However, the strength of these correlations is moderate (ranging from 0.3-0.5), compared to the range from 0 (no correlation) to 1 (absolute correlation). 
+
+Let's visualize the correlation matrix to check relationships between other variables. 
+
+### Visualize a Correlation Matrix 
+
+Let's use the `corrplot()` function from the `corrplot` package for visualizing correlation matrix. This package is designed specifically for correlation matrix visualization that supports automatic variable reordering to help detect hidden patterns among variables. You can read detailed documentation [here](https://cran.r-project.org/web/packages/corrplot/vignettes/corrplot-intro.html). It is possible to visualize a correlation matrix in `ggplot2`, but the code is slightly more complicated. Remember to install the package first.
+
+```{r}
+library(corrplot)
+# rename matrix column and row names to more readable labels
+colnames(cor_matrix) <- c('Pct Chain', 'Pct Voted for Trump', 'Median Income', 'Population Density', 'Walk Score')
+rownames(cor_matrix) <- c('Pct Chain', 'Pct Voted for Trump', 'Median Income', 'Population Density', 'Walk Score')
+corrplot(cor_matrix, method = "color", addCoef.col = "black", tl.cex = 0.8)
+```
+
+From the visualization we can see that, besides correlation with percent chain, MSAs with higher population density are also moderately correlated with higher income, and walk score. In particular, denser MSAs are likely to be more walkable as well, which aligns with our intuition. 
+
+<span style="color:purple">[zhixuan's comment]: population density and walk score are more than moderately correlated. Their r is 0.73, the strongest pair in the matrix, so "strongly correlated" fits that pair better. Density and income (0.49) is the moderate one.</span>
+
+## Bivariate Regression
+
+While correlation provides a measure of the strength and direction of the relationship between two continuous variables, it does not offer insights into the nature of the relationship beyond this linear association. Correlation cannot determine the causal direction or quantify the effect of one variable on another. 
+
+In contrast, bivariate regression allows us to model and predict the dependent variable based on the independent variable, offering a clearer understanding of how changes in one variable can influence another. Bivariate regression answers questions such as "How much does the percentage of chain restaurants (chain_pct) change for every unit increase in median income (median_income)?" or "What is the expected value of chain_pct when median income is zero?" By providing coefficients, intercepts, and statistical significance, bivariate regression gives us a deeper, more actionable insight into the relationships between variables, which correlation alone cannot achieve.
+
+It's simpler than multivariate regression, which includes multiple independent variables. Visually, bivariate regression is the same as fitting a linear regression line to a scatterplot.
+
+### Scatterplots 
+
+It is always recommended to do exploratory analysis (e.g., scatterplots and correlation matrix) before running the linear regression models, because it helps you understand the relationships between pairs of variables and check for outliers. Below is the base R code for a scatterplot. 
+
+```{r}
+plot(chainness_joined$walkscore, chainness_joined$chain_pct,
+     xlab = "Walkscore",           # Label for X-axis
+     ylab = "Chain Percentage",     # Label for Y-axis
+     main = "Scatterplot of Walkscore vs Chain Percentage", # Title of the plot
+     pch = 19,                     # Plot character (solid circle)
+     col = "blue")                 # Color of the points
+```
+
+(Optional) This is the `ggplot2` code to generate a scatterplot. 
+
+```{r message=FALSE}
+# Visualize the scatterplot; text=MSA_NAME determines what additional information (in this case, the name of the MSA) will show up in the interactive graph besides the coordinates of the points.  
+g <- ggplot(chainness_joined, aes(x = walkscore, y = chain_pct, text=MSA_NAME)) +
+  geom_point(col='blue') + 
+  labs(title = "Scatterplot of Walkscore vs. Chain Percentage", 
+       x = "Walk Score", 
+       y = "Chain Percentage")
+
+g
+```
+
+The advantage of `ggplot2` is that it has more advanced graphic interaction function. For instance, by loading the library `plotly` and use the `ggplotly` function, you can covert the static plot to an interactive plot, where you can **hover your mouse to the points and see the information**, such as the name of MSA. This is extremely useful when examining outliers.
+
+```{r message=FALSE, warning=FALSE}
+# remember to install the package first if you have not. 
+library(plotly)
+ggplotly(g)
+```
+
+### Bivariate Regression with a Continuous Variable 
+
+The function `lm()` (which stands for linear model) takes in a model formula, which is specified as DEPENDENT VARIABLE ~ INDEPENDENT VARIABLE, and the data. 
+
+```{r}
+# Bivariate regression with continuous variables
+m <- lm(chain_pct ~ walkscore, data = chainness_joined)
+summary(m)
+```
+
+### Interpretation with a Continuous Variable 
+
+The regression equation derived from the model is: chain_pct = 0.564943 − 0.004348 × walkscore
+
+**Coefficients**
+
+* **Intercept (0.564943)**: This represents the estimated percentage of chain restaurants when the walkability score is zero. In other words, if a location had a walkscore of zero, the model predicts that the percentage of chain restaurants would be approximately 56.49%.
+
+<span style="color:purple">[zhixuan's comment]: no MSA in this data has a walk score anywhere near zero (the lowest is about 9.3), so the intercept is an extrapolation outside the data. It anchors the line, but don't read it as a real prediction for a zero-walkability place. The same goes for the intercepts in the models below, and for "the expected value of chain_pct when median income is zero" in the Bivariate Regression intro.</span>
+
+* **walkscore (-0.004348)**: This coefficient indicates the change in the percentage of chain restaurants for each one-unit increase in the walkability score. Specifically, for each additional point in the walkscore, the percentage of chain restaurants decreases by approximately 0.43% (note that the original chain_pct is in the range of 0 to 1). The negative sign suggests an inverse relationship between walkscore and chain_pct.
+
+<span style="color:purple">[zhixuan's comment]: since `chain_pct` is a proportion (0 to 1), a coefficient of -0.004348 means a drop of 0.43 *percentage points* (e.g., from 45% to 44.57%), not a 0.43% drop (that would be relative, e.g., from 45% to 44.81%). The same applies to every "X% increase/decrease in percent chain" in this lab, including the 4.45%, 14.04%, 1.4%, and 0.34% below. When the outcome is itself a percentage, say "percentage points" in your own write-ups.</span>
+
+**Statistical Significance**
+
+* **p-value (< 2e-16)**: The very small p-value for both the intercept and the walkscore coefficient indicates that these results are statistically significant at any conventional significance level (e.g., 0.05, 0.01, 0.001). This suggests that there is a strong evidence against the null hypothesis, which states that the coefficients are equal to zero.
+
+**Model Fit**
+
+* (Optional) **Residuals**: The residuals give us an idea of the distribution of the errors in the predictions. In this case, the residuals range from -0.241487 to 0.192933, with a median of 0.009033. This indicates that most predictions are relatively close to the actual values, with some variability. This is less commonly used in OLS regression result interpretation. You can omit it in your future work. 
+
+* (Optional) **Residual standard error (0.0782)**: This value provides an estimate of the standard deviation of the residuals, or how much the observed values typically differ from the predicted values. This is also less commonly used in OLS result interpretation. You can omit it in your future work. 
+
+* **Multiple R-squared (0.225)**: This value indicates that approximately 22.5% of the variability in the percentage of chain restaurants can be explained by the walkscore. While this indicates a significant relationship, it also suggests that there are other factors not included in the model that account for the remaining 77.5% of the variability. This is a commonly used metric for interpreting OLS regression result. 
+
+<span style="color:purple">[zhixuan's comment]: R-squared doesn't tell you whether a relationship is significant. The p-value does. A model can have a tiny R-squared and still be highly significant (see the `majority_vote` model below: R-squared = 0.063, p = 7.34e-07). R-squared only says how much of the variation the model explains. The same "while this indicates a significant relationship" phrase shows up again in the `majority_vote` and `m3` sections.</span>
+
+* (Optional) **F-statistic (109.7)**: This value tests the overall significance of the model. The p-value associates with the F-statistics tests whether the regression model as a whole is statistically significant. It evaluates whether the model that includes your independent variable (walkscore) is better at explaining the variability in the dependent variable (chain_pct) than a model with no predictors (the intercept-only model). With a very high F-statistic and a p-value of less than 2.2e-16, we can conclude that the model is statistically significant. This is also less commonly used in the interpretation and you can omit it in your future work. 
+
+Again, you don't need to interpret every single element above in an interpretation. I highlighted the less important components as optional. The paragraph below is an example of interpretation with enough details. 
+
+The bivariate regression analysis shows that there is a statistically significant inverse relationship between walkability and the percentage of chain restaurants (p-value < 2e-16). Increasing walk score by one point leads to 0.4% decrease in percent chain. However, while the relationship is significant, the R-squared value indicates that walk score alone only account for 22.5% of variation in percent chain, suggesting that other variables should be considered for a more comprehensive model.
+
+<span style="color:purple">[zhixuan's comment]: careful with "leads to" above. This is observational data, so the regression shows an association, not cause and effect -- the same caveat as correlation. Safer wording: "a one-point higher walk score is associated with a 0.43 percentage point lower percent chain." The same goes for "leads to", "will increase", and "will decrease" in the example interpretations below, and for "how changes in one variable can influence another" in the Bivariate Regression intro. Regression gives you the size and sign of a relationship, not its causal direction.</span>
+
+
+### Visualize the linear regression line (best-fit line)
+
+We can also visualize the regression with a fit line in the scatterplot. 
+
+```{r}
+plot(chainness_joined$walkscore, chainness_joined$chain_pct,
+     xlab = "Walkscore",           # Label for X-axis
+     ylab = "Chain Percentage",     # Label for Y-axis
+     main = "Scatterplot of Walkscore vs Chain Percentage", # Title of the plot
+     pch = 19,                     # Plot character (solid circle)
+     col = "blue")  
+
+abline(m, col = "black", lwd = 2)
+```
+
+(Optional) This is the code to do the same in `ggplot2`. A 95% confidence interval is applied around the regression line by default. 
+```{r}
+# Visualize the regression
+ggplot(chainness_joined, aes(x = walkscore, y = chain_pct)) +
+  geom_point(col="blue") +
+  geom_smooth(method = "lm", col = "black") +
+  labs(title = "Bivariate Regression of Percent Chain on Walk Score", 
+       x = "Walk Score", 
+       y = "Chain Percentage")
+```
+
+### Bivariate Regression with a Categorical Variable 
+
+```{r}
+# Bivariate regression with continuous variables
+m <- lm(chain_pct ~ majority_vote, data = chainness_joined)
+summary(m)
+```
+
+<span style="color:purple">[zhixuan's comment]: the comment in the chunk above says "continuous variables", but `majority_vote` is categorical (copied from the walkscore chunk). Also, R picks the reference level alphabetically, which is why Clinton is the base and the coefficient is named `majority_voteTrump`. To make Trump the base instead, use `relevel(factor(majority_vote), ref = "Trump")`.</span>
+
+### Interpretation with a Categorical Variable 
+
+The regression equation derived from the model is: chain_pct = 0.392419 + 0.044451 × majority_voteTrump
+
+**Coefficients** 
+
+* **Intercept (0.392419)**: This represents the estimated percentage of chain restaurants in areas where Clinton is the majority vote. The model predicts that the percentage of chain restaurants is approximately 39.24% in Clinton-majority areas.
+
+* **majority_voteTrump (0.044451)**: This variable means `majority_vote` variable == 'Trump, aka the effect of MSAs being Trump majority. The coefficient indicates the difference in the percentage of chain restaurants between Trump-majority areas and Clinton-majority areas. Specifically, Trump-majority areas have, on average, a 4.45% higher percentage of chain restaurants compared to Clinton-majority areas. The positive sign suggests that Trump-majority areas are associated with a higher percentage of chain restaurants. Please note that, for categorical variables in OLS regression, one level (in this case, Clinton) will be omitted as the base comparison for interpreting coefficients. 
+
+**Statistical Significance**
+
+* **p-value (< 2e-16 for Intercept, 7.34e-07 for majority_voteTrump)**: The very small p-values for both the intercept and the majority_voteTrump coefficient indicate that these results are statistically significant at any conventional significance level (e.g., 0.05, 0.01, 0.001). This suggests that there is strong evidence against the null hypothesis, which states that the coefficients are equal to zero.
+
+**Model Fit**
+
+* (Optional) **Residuals**: The residuals give us an idea of the distribution of the errors in the predictions. In this case, the residuals range from -0.28419 to 0.19720, with a median of 0.01248. This indicates that most predictions are relatively close to the actual values, with some variability. Again, this is less used and can be omitted in future work. 
+
+* (Optional) **Residual standard error (0.08599)**: This value provides an estimate of the standard deviation of the residuals, or how much the observed values typically differ from the predicted values. Again, this is less used and can be omitted in future work. 
+
+* **Multiple R-squared (0.0629)**: This value indicates that approximately 6.29% of the variability in the percentage of chain restaurants can be explained by the majority vote. While this indicates a significant relationship, it also suggests that there are other factors not included in the model that account for the remaining 93.71% of the variability. This is a commonly used metric for interpreting OLS regression result. 
+
+* (Optional) **F-statistic (25.37)**: This value tests the overall significance of the model. With a high F-statistic and a p-value of 7.344e-07, we can conclude that the model is statistically significant. 
+
+Again, you don't need to interpret every single element above in an interpretation. I highlighted the less important components as optional. The paragraph below is an example of interpretation with enough details. 
+
+The bivariate regression analysis shows that there is a statistically significant relationship between political majority vote and the percentage of chain restaurants (p < 7.34e-07). Being a Trump-majority voting area leads to an increase of percent chain by 4.4%. However, the R-squared value indicates that the majority vote only explains 6.3% variation in the percentage of chain restaurants, suggesting that other variables should be considered for a more comprehensive model.
+
+<span style="color:purple">[zhixuan's comment]: "p < 7.34e-07" above should be "p = 7.34e-07". That's the exact p-value from the output.</span>
+
+In this context, **the bivariate regression with a categorical variable (majority vote) is equivalent to a t-test**. Both methods assess whether there are statistically significant differences in the means of the dependent variable (chain_pct) across two levels of a categorical independent variable (majority_vote).
+
+<span style="color:purple">[zhixuan's comment]: this is exactly true for the classic Student's t-test, which assumes the two groups have equal variances: `t.test(chain_pct ~ majority_vote, data = chainness_joined, var.equal = TRUE)` gives the same t (5.037, with the sign flipped) and p (7.34e-07). The default `t.test()` we used in Lab 5 is Welch's t-test, which doesn't assume equal variances, so its p-value is close but not identical (7.78e-07).</span>
+
+In addition, it is not surprising that R-squared with `majority_vote` equation is a lot smaller than `trump_pct`, because categorical variable contains less information compared to a continuous variable. 
+
+<span style="color:purple">[zhixuan's comment]: we haven't run the `trump_pct`-only model in this lab, so there's nothing above to compare to. If you run `summary(lm(chain_pct ~ trump_pct, data = chainness_joined))`, its R-squared is 0.154, vs. 0.063 for `majority_vote`. Turning a percentage into a two-level category throws information away (a 51% Trump MSA and an 80% Trump MSA look the same), which is why the R-squared drops.</span>
+
+## Multivariate Regression 
+
+Multivariate regression includes multiple independent variables. It helps us to understand the combined effect of these variables on the dependent variable. Since `trump_pct` and `majority_vote` are highly correlated, we will only use one of them at a time in the multivariate regression. Visualizing a multivariate regression will require 3D space or above, so we usually do not visualize the outcome. 
+
+<span style="color:purple">[zhixuan's comment]: a naming note. What this lab calls "multivariate regression" (one dependent variable, several independent variables) is more precisely called *multiple regression*. In statistics, "multivariate regression" technically means modeling several dependent variables at once. You'll see the two used loosely, especially in planning papers.</span>
+
+```{r}
+m2 <- lm(chain_pct ~ trump_pct + walkscore, data = chainness_joined)
+summary(m2)
+```
+
+### Multivariate Regression Interpretation with Continuous Variables
+
+The regression equation derived from the model is: chain_pct = 0.461615 + 0.140352 × trump_pct − 0.003399 × walkscore
+
+Since the interpretations are similar to bivariate regressions, we will only focus on a few statistics that are used most often in regression analysis. 
+
+**Coefficients**
+
+* **Intercept (0.461615)**: This represents the estimated percentage of chain restaurants when both trump_pct and walkscore are zero. The model predicts that the percentage of chain restaurants is approximately 46.16% in such a scenario.
+
+* **trump_pct (0.140352)**: This coefficient indicates the change in the percentage of chain restaurants for a one-unit increase in the percentage of Trump voters, **holding the walkability score constant**. Since our pct value are coded between the range of 0 and 1, one unit increase means 100%. Thus, for 100% increase in Trump voters, the percentage of chain restaurants increases by approximately 14.04%. Yet, this is not very helpful because very few MSAs will jump from 0% Trump voters to 100% Trump voters. If you scale down the unit of interpretation to 10% increase, then you need to scale down the effect to 1.404% in percent chain as well. In this case, it is recommended to convert the `trump_pct` column to be in the range of 0 to 10, or 0 to 100 (multiply the column by 10 or 100), so that the output of the regression coefficients align with the new one unit of change. You will practice an example of changing the unit of variable (thus the coefficients) in the practice questions.  
+
+* **walkscore (-0.003399)**: This coefficient indicates the change in the percentage of chain restaurants for a one-unit increase (one score in walkscore) in the walkability score, **holding the percentage of Trump voters constant**. Specifically, for each additional point in the walkscore, the percentage of chain restaurants decreases by approximately 0.34%. The negative sign suggests an inverse relationship between walkability and the percentage of chain restaurants. This coefficient may seem low, but many MSAs have high walkability variation. Thus, 10 point increase in walkscore is quite common and if this becomes the new unit, the coefficient will also be multiplied by 10. The practical significance thus depends on the appropriate unit of analysis. 
+
+**Statistical Significance**
+
+* **p-value (< 2e-16 for Intercept, 7.53e-05 for trump_pct, 2.98e-12 for walkscore)**: The very small p-values for the intercept, trump_pct, and walkscore coefficients indicate that these results are statistically significant at any conventional significance level (e.g., 0.05, 0.01, 0.001). This suggests that there is strong evidence against the null hypothesis, which states that the coefficients are equal to zero.
+
+**Model Fit**
+
+* **Multiple R-squared (0.2566)**: This value indicates that approximately 25.66% of the variability in the percentage of chain restaurants can be explained by the percentage of Trump voters and the walkability score (see more caveats about this below). 
+
+* **Adjusted R-squared (0.2526)**: This value adjusts the R-squared for the number of predictors in the model, providing a more accurate measure of model fit for multiple regression. It is slightly lower than the multiple R-squared, reflecting the model's ability to explain the variability in chain_pct.
+
+<span style="color:purple">[zhixuan's comment]: the last sentence above is vague. R-squared never goes down when you add a variable, even a useless one. Adjusted R-squared subtracts a penalty for each predictor, so it only goes up if the new variable helps more than you'd expect by chance. That makes it the better number when comparing models with different numbers of predictors (like in Q3).</span>
+
+Again, you don't need to interpret every single element above in an interpretation. I highlighted the less important components as optional. The paragraph below is an example of interpretation with enough details. 
+
+The multivariate regression analysis shows that there is a statistically significant relationship between the percentage of chain restaurants and both the majority vote and the walkability score. A 10% increase in percent population voted for Trump will increase percent chain by 1.4%, while holding walk score constant. Increasing walk score by one point will decrease percent chain by 0.3%, while holding majority vote constant. 
+
+<span style="color:purple">[zhixuan's comment]: `m2` uses `trump_pct` (a continuous percent), not `majority_vote`. So the first sentence should say "both the percentage of Trump voters and the walkability score", and the last should say "holding percent Trump voters constant". `majority_vote` is in `m3` below.</span>
+
+The R-squared value indicates that the percentage of Trump voters and the walkability score together explain about 25.66% of the variability in the percentage of chain restaurants. This suggests that while these variables are important, other factors not included in this model also play a significant role in determining the percentage of chain restaurants. 
+
+Compared with the OLS model that only uses walkscore to predict percent chain, this model with `trump_pct` as an additional input has more explanatory power (0.2566 versus 0.225). It means that `trump_pct` explains 3.26% variance that `walkscore` cannot explain. However, it does not mean that `trump_pct` has less effect than `walkscore`. On one hand, the coefficients for `trump_pct` is higher than `walkscore`, even after adjusting for units (for 10% as one unit change for `trump_pct`, the effect is 1.4%). This is because `trump_pct` and `walkscore` are moderately correlated (see below). This means that `walkscore` absorbs some of the explanatory power of `trump_pct` when it is already present in the model. 
+
+<span style="color:purple">[zhixuan's comment]: a few fixes to the paragraph above. (1) 0.2566 - 0.225 = 0.0316, so adding `trump_pct` explains about 3.16 more percentage points of variance, not 3.26. (2) "On one hand" never gets its "other hand". The point is: on its own, `trump_pct` explains 15.4% of the variance (R-squared of the `trump_pct`-only model), but adding it on top of walkscore only adds 3.16 points, because the two variables overlap (r = -0.50, see below). Much of what `trump_pct` explains, walkscore already explains. (3) Comparing raw coefficients (1.4 points per 10 points of Trump vote vs. 0.34 points per walkscore point) can't tell you which variable matters more, since their units differ. To compare, put them on the same scale, e.g., the effect of a one-standard-deviation change in each.</span>
+
+Note that **the unit of the independent variables also affects coefficient estimate a lot**. If the independent variable is `median_income` and the one unit of value is $1, then we will expect a really small estimate. 
+
+```{r}
+cor(chainness_joined$walkscore, chainness_joined$trump_pct)
+```
+
+### Multivariate Regression Interpretation with Categorical Variables
+
+```{r}
+m3 <- lm(chain_pct ~ majority_vote + walkscore, data = chainness_joined)
+summary(m3)
+```
+
+The regression equation derived from the model is: chain_pct = 0.546669 + 0.015643 × majority_voteTrump − 0.004050 × walkscore
+
+**Coefficients**
+
+* **Intercept (0.546669)**: This represents the estimated percentage of chain restaurants in areas where Clinton is the majority vote (reference category) and the walkability score is zero. The model predicts that the percentage of chain restaurants is approximately 54.67% in such a scenario.
+
+* **majority_voteTrump (0.015643)**: This coefficient indicates the difference in the percentage of chain restaurants between Trump-majority areas and Clinton-majority areas, holding the walkability score constant. Specifically, Trump-majority areas have, on average, a 1.56% higher percentage of chain restaurants compared to Clinton-majority areas. The p-value (0.0699) is slightly above the conventional 0.05 threshold, indicating marginal statistical significance. Yet, the practical significance is also relatively small. 
+
+* **walkscore (-0.004050)**: This coefficient indicates the change in the percentage of chain restaurants for a one-unit increase in the walkability score, holding the majority vote constant. Specifically, for each additional point in the walkscore, the percentage of chain restaurants decreases by approximately 0.41%. The negative sign suggests an inverse relationship between walkability and the percentage of chain restaurants. This result is highly statistically significant (p < 2e-16). The practical significance depends on whether the areas have large variation in walkability. 
+
+**Model Fit**
+
+* **Multiple R-squared (0.2317)**: This value indicates that approximately 23.17% of the variability in the percentage of chain restaurants can be explained by the majority vote and the walkability score. While this indicates a significant relationship, it also suggests that there are other factors not included in the model that account for the remaining 76.83% of the variability.
+
+The overall conclusion is similar to `m2` with `trump_pct`. 
+
+The multivariate regression analysis shows that there is a statistically significant relationship between the percentage of chain restaurants and both majority vote and the walkability score. Being a trump voting area will increase percent chain by 1.6%, while holding walk score constant. Increasing walk score by one point will decrease percent chain by 0.4%, while holding majority vote constant. 
+
+<span style="color:purple">[zhixuan's comment]: this contradicts the coefficient section above. `majority_voteTrump` has p = 0.0699, which is *not* significant at the 0.05 level. Only walkscore is. A better summary: "Walk score is significantly associated with percent chain (p < 2e-16). Holding walk score constant, Trump-majority MSAs don't have a significantly different percent chain from Clinton-majority MSAs at the 5% level (p = 0.07)." So the conclusion isn't quite "similar to `m2`". With `trump_pct`, political lean stays significant (p = 7.53e-05).</span>
+
+The R-squared value indicates that the voting area and the walkability score together explain about 23.17% of the variability in the percentage of chain restaurants. This suggests that while these variables are important, other factors not included in this model also play a significant role in determining the percentage of chain restaurants. 
+
+## Practice Questions
+
+We learned that the linear model with walk score and political orientation is not sufficient to explain the variations of percent chain across MSAs. In the practice questions, we will add to our multivariate regression model to include more predictor (independent) variables. Let's add `median_income` to the multivariate regression. One unit of `median_income` means $1, which is not a meaningful number in interpretation (who cares about the effect of one dollar increase in income; 10,000 increase in income has more practical meaning). 
+
+### Q1 
+
+Aim: practice pre-processing data to produce meaningful regression coefficients.
+
+Perform the necessary transformation on `median_income` column (or create a new column) so that one unit of change will become $10,000. 
+
+### Q2
+
+Aim: practice running and interpreting multivariate regression models.
+
+Run a multivariate regression model on `trump_pct`, `walkscore`, and `median_income` (or your new column). What is the coefficient for `median_income`? How would you interpret it? 
+
+<span style="color:purple">[zhixuan's hint]: self-check -- once `median_income` is in the model, the `trump_pct` estimate should drop from 0.140 (in `m2`) to about 0.100. If your `median_income` estimate looks tiny (like -0.000002), the rescaling in Q1 didn't stick: divide by 10000, and use the new column in `lm()`. In your interpretation, spell out the unit ($10,000), use "percentage points", and add "holding `trump_pct` and `walkscore` constant".</span>
+
+### Q3
+
+Aim: practice evaluating the effects of building more complex regression models (i.e., models with additional independent variables)
+
+Compare the R-squared of this new model with the model without `median_income`, what can you conclude? 
+
+<span style="color:purple">[zhixuan's hint]: "the model without `median_income`" is `m2` from above (`chain_pct ~ trump_pct + walkscore`, R-squared = 0.2566, adjusted R-squared = 0.2526). Report both models' R-squared *and* adjusted R-squared, and how much they changed (new model minus `m2`). Since you added a predictor, adjusted R-squared is the fairer comparison.</span>
+
+&nbsp;
+&nbsp;
