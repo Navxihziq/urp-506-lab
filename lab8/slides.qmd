@@ -1,0 +1,65 @@
+---
+title: "Lab 8: Reading a Survey Codebook"
+subtitle: "URP 506 Planning Methods"
+author: "Zhixuan Qi"
+date: "Fall 2026"
+date-format: "[Fall] YYYY"
+format:
+  revealjs:
+    theme: default
+    slide-number: true
+    code-line-numbers: false
+execute:
+  echo: true
+  warning: false
+  message: false
+---
+
+```{r}
+#| label: setup
+#| include: false
+library(readxl)
+
+# same data as the handout
+data <- read_excel("Wave 18 DMACS_External_Final.xlsx")
+```
+
+## Logistics
+
+- **Lab 8 due:** Thu 10/29, 10:00 AM
+- **No new installs.** `readxl` comes with the tidyverse, but you still need `library(readxl)`. `chisq.posthoc.test` is from Lab 6
+- **Course site:** [navxihziq.github.io/urp-506-lab](https://navxihziq.github.io/urp-506-lab/)
+
+## Say you want to know...
+
+How do Detroit residents see inequality? Has the gap between rich and poor grown over the last 20 years?
+
+::: {.fragment}
+No table to look this up in. You have to **ask people**.
+:::
+
+## You'd need three things
+
+1. **The questions** you asked
+2. **The answers**: one row per person, one column per question
+3. **The key**: what each column is called, and how each answer was recorded
+
+## Someone already did this: DMACS
+
+The **Detroit Metro Area Communities Study**, Wave 18: 2,296 Detroit residents.
+
+| What you need | The file in your lab folder |
+|---|---|
+| The questions | `W18 Questionnaire-final external.pdf` |
+| The answers | `Wave 18 DMACS_External_Final.xlsx` |
+| The key | `DMACS Wave 18 Codebook External.xlsx` (the **codebook**) |
+
+```{r}
+dim(data)
+```
+
+## Now: open the handout
+
+Open the three files, then work through `Lab8.html`.
+
+Quiz: **Canvas -> Assignments -> Lab 8**, due by next lab.

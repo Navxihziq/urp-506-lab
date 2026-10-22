@@ -1,0 +1,274 @@
+---
+title: "Lab8: Survey Analysis"
+output: html_document
+editor_options: 
+  chunk_output_type: console
+---
+
+**Xiaofan Liang** 
+**October 26th, 2025**
+
+**and Zhixuan Qi**
+**Updated on Oct 21st, 2026**
+
+## Learning Objectives
+By the end of this practical lab you will be able to:
+
+* Understand Survey Data Codebook (Mini-Lecture)  
+* Use Statistical Tests to Analyze Survey Data 
+
+**CHEATSHEETS!** You are encouraged to download RStudio Cheatsheets. You can find them on RStudio website [here](https://posit.co/resources/cheatsheets/?type=posit-cheatsheets/), or a comprehensive list (more than what has been listed) [here](https://github.com/rstudio/cheatsheets/). For example, here you can find [base R syntax](https://rstudio.github.io/cheatsheets/base-r.pdf), [dplyr](https://rstudio.github.io/cheatsheets/data-transformation.pdf) (which contains most of the functions for data wrangling in tidyverse), and [ggplot2](https://rstudio.github.io/cheatsheets/data-visualization.pdf).  
+New functions are summarized below: 
+
+Functions              [Package If Any] Tasks   
+--------               --------------
+`read_excel()`         [readxl] Reads an Excel file into a dataframe 
+`factor()`             Converts a vector to a factor with ordered `levels` 
+`barplot()`            Creates a bar chart 
+`table()`              Builds a contingency table of counts 
+`chisq.test()`         Performs a Chi-square test on a contingency table 
+`chisq.posthoc.test()` [chisq.posthoc.test] Runs post hoc tests on each cell of a Chi-square contingency table 
+--------        --------------
+
+## Understand Survey Data Codebook 
+
+First we will import the survey data to see what the data look like. We had been dealing with csv data before, but R can read Excel data as well. Since the survey data are stored in Excel, we simply need to load the `readxl` package (remember to install first if you have not used it before) and use the `read_excel` function from the package. 
+
+```{r message=FALSE}
+# set environment 
+# setwd("path/to/lab8")
+# load tidyverse libraries 
+library(tidyverse)
+library(readxl)
+data <- read_excel('Wave 18 DMACS_External_Final.xlsx')
+# show first 10 columns 
+colnames(data)[1:10]
+```
+
+Here, each row represents survey responses from one respondent. As you can tell, the column names are shortened and are difficult to interpret. In survey output data, columns usually represent answers to one survey question, and survey questions need to be compressed as a "code", often represented as the column names. To decode what the column means and which survey question it corresponds to, we will need to look at the survey code book (e.g., file named as **"DMACS Wave 18 Codebook External.xlsx"**). Alternatively, in this particular survey, the original survey (e.g., file named as **"W18 Questionnaire-final external.pdf"**) also conveniently associate the survey questions with the corresponding code (column name). 
+
+### Determine which coded variable (column) for analysis  
+
+For this lab, we will explore Detroit residents' perception of inequality based on the DMACS data. First, open **"W18 Questionnaire-final external.pdf"** and find corresponding questions and their coded column names. Question 96 to 99 under **"Block 6: Perceptions of Inequality"** are relevant to our inquiry. The relevant columns are
+
+* **income_gap_20yrs_d18**: Based on your experience, do you think the difference in incomes between rich people and poor people in Detroit today is larger, smaller, or about the same as it was 20 years ago?
+* **finopportunity_d18**: How much opportunity do you think there is in the City of Detroit today for the average person to get ahead economically?
+* **income_ladder_d18**: Compared to your parents, do you think it is easier, harder, or neither easier nor harder for you to move up the income ladder?
+* **finwellbeing_d18"**: In general, do you think people’s ability to improve their financial well-being is now better, worse, or the same as it was 20 years ago?
+
+Next, we only kept columns relevant to our inquiry, including a unique id column and some additional sociodemographic information. We will use the same process above to determine which columns represent sociodemographic variables. 
+
+* **age_year_d18**: When were you born? (Year)
+* **city_res_len_d18**: About how long have you lived in Detroit?
+
+```{r}
+data_sub <- data %>% select(c(sid, age_year_d18, city_res_len_d18, income_gap_20yrs_d18, finopportunity_d18, income_ladder_d18, finwellbeing_d18))
+head(data_sub)
+```
+
+### Determine what each value means for the chosen variable (column)
+
+Sometimes for easy processing and for shrinking the data storage size, survey operator will code the value under each column (i.e., response for each survey question) into numeric number or shortened code. Again, you can find the corresponding code for each question in the survey code book **"DMACS Wave 18 Codebook External.xlsx"**. In particular, you should focus on how missing values are coded. For instance, If you open the code book, you will find that in many questions, skipped answers are coded as number -99. This is important to know before you conduct any numerical analysis on these columns. 
+
+For the data we imported, they are pre-coded data. Thus skipped answers are still represented as the character string "Skipped". This is **IMPORTANT** because how to handle the missing value is an important step in data processing. 
+
+For instance, you want to convert the **age_year_d18** to age (until 2024), by substracting the year born with 2024. Using the line below, the code gives you a warning message `NAs introduced by coercion`. Warning message is not an error message, which does not prevent the processing. However, this message means that NA values show up in the new **age_year_d18** column. That is because "Skipped" values, when converted to numbers through `as.numeric()`, result in NA (Not Available) values, because it does not correspond to a number. 
+
+```{r}
+data_sub$age_year_d18 <- 2024 - as.numeric(data_sub$age_year_d18)
+```
+
+Thus, if you simply apply the `mean()` function to find the average age of the survey respondents, R will have an error. You will have to specify `na.rm=T` argument for summary statistics functions (e.g., mean, median, mode, max, min, etc.) to compute the statistics.  
+
+<span style="color:purple">[zhixuan's comment]: small correction -- `mean()` doesn't throw an error here, it quietly returns `NA` (you can see it in the output below). That's arguably worse than an error, since nothing stops you. `na.rm=T` drops the NA rows before computing.</span>
+
+```{r}
+mean(data_sub$age_year_d18)
+mean(data_sub$age_year_d18, na.rm=T)
+sd(data_sub$age_year_d18, na.rm=T)
+```
+
+The average age of the survey respondent is 54 years old and the standard deviation is 16 years old. The age profile of the respondents is quite old! 
+
+### Bar chart: Comparing Values by Categories 
+
+Bar chart is a useful visualization to show the number of count by categories. First, we have to compute the number of people who chose each question responses and its percentages for all four questions. 
+
+```{r}
+# tidyverse syntax to compute the number of rows, group by unique values in income_gap_20yrs_d18 column.
+bar_data <- data_sub %>% group_by(income_gap_20yrs_d18) %>% 
+  summarise(n=n()) %>% 
+  mutate(pct = n/sum(n))
+bar_data
+```
+
+The base R syntax for creating the bar plot is the following: 
+
+```{r}
+# Create a bar plot
+barplot(
+  height = bar_data$n,
+  names.arg = bar_data$income_gap_20yrs_d18,
+  ylab = "Count",
+  main = "Income Gap Distribution over 20 Years",
+  col = c("skyblue", "orange", "lightgreen", "purple", "red", "brown", "grey"),
+  # tilt the xlabel to 90 degree because there is not enough room for horizontal placement
+  las = 2
+)
+```
+
+While you may notice that categories are ranked by alphabetical order by default, rather than the intended survey order (e.g., Much larger and Much smaller are next to each other). To ensure the order, we will have to convert `income_gap_20yrs_d18` to factor, and specify the `levels` which indicates the orders between the categorical values. 
+
+```{r}
+bar_data$income_gap_20yrs_d18_factor <- factor(bar_data$income_gap_20yrs_d18, levels=c("Skipped", "Don’t know", "Much smaller", "Somewhat smaller", "About the same", "Somewhat larger", "Much larger"))
+# Reorder the data frame based on the factor levels; ggplot2 will do this automatically 
+bar_data <- bar_data[order(bar_data$income_gap_20yrs_d18_factor), ]
+
+# Create a bar plot
+barplot(
+  height = bar_data$n,
+  names.arg = bar_data$income_gap_20yrs_d18_factor,
+  ylab = "Count",
+  main = "Income Gap Distribution over 20 Years",
+  col = c("skyblue", "orange", "lightgreen", "purple", "red", "brown", "grey"),
+  # tilt the xlabel to 90 degree because there is not enough room for horizontal placement
+  las = 2
+)
+```
+
+Optionally, the ggplot2 syntax is the following: 
+
+```{r}
+library(ggplot2)
+ggplot(bar_data, aes(x = income_gap_20yrs_d18_factor, y = n, fill = income_gap_20yrs_d18)) +
+  geom_bar(stat = "identity") +
+  scale_fill_manual(
+    values = c("skyblue", "orange", "lightgreen", "purple", "red", "brown", "grey")) +
+  labs(x = "Income Gap (20 years)", y = "Count", title = "Income Gap Distribution over 20 Years") +
+  theme_minimal() +
+  # Tilt x-axis labels 90 degrees
+  theme(axis.text.x = element_text(angle = 90, vjust = 0.5, hjust = 1)) 
+```
+
+If you repeat the process above for other variables, you will see the following conclusion. 
+
+**Income gap over 20 years**
+The majority (34.9%) of respondents believe that the income gap between the rich and poor in Detroit is much larger today compared to 20 years ago. Another sizable group (25.3%) thinks the gap is somewhat larger, while smaller groups believe it is about the same (12.8%), somewhat smaller (5.6%), or much smaller (5.05%). A notable portion (16%) also responded with don’t know. 
+
+**Economic opportunity in Detroit**
+The most common response (35.5%) is that there is a moderate amount of opportunity for the average person to get ahead economically in Detroit.
+A little opportunity follows closely (32.5%), with smaller groups feeling there is a great deal (10.4%) or none at all (10.2%). About 11.3% are unsure (don’t know).
+
+**Income mobility compared to parents**
+Respondents are divided, with 25.3% believing it’s somewhat harder to move up the income ladder compared to their parents, and 21.6% saying it’s a great deal harder. Conversely, 20.6% feel it's somewhat easier, and 16.5% say it’s neither easier nor harder.
+
+**Financial well-being over 20 years**
+Most respondents feel that people’s ability to improve their financial well-being is somewhat better (29.3%) or somewhat worse (26.6%) compared to 20 years ago. A smaller group (18%) thinks it's a great deal worse, while 9.45% say it’s about the same. Around 7.58% believe things are a great deal better, with 8.62% unsure (don’t know).
+
+Overall, the responses suggest a general perception of increasing income inequality, moderate economic opportunity, greater difficulty in achieving income mobility compared to the previous generation, and mixed views on financial well-being improvement.
+
+## Compare response difference between two groups - Chi-square and posthoc test 
+
+Next, we would like to see whether the perception of inequality is different for residents who have lived in Detroit for a long time versus not. We first looked at how many respondents are in each residency categories. 
+
+```{r}
+data_sub %>% group_by(city_res_len_d18) %>% summarise(n=n())
+```
+
+We have a lot of respondents who have lived in the city of Detroit for more than 20 years! Thus, separate the respondents into two groups as long term residents (who have lived more than 20 years versus not). To make computation visualization easier later, we created a categorical column for this new attribute. 
+
+```{r}
+# create a new column long_term in data_sub under a condition: if city_res_len_d18 == "More than 20 years", then the column takes the value "20+ residents", otherwise, takes the value "20- residents"
+data_sub <- data_sub %>% 
+  mutate(long_term = ifelse(city_res_len_d18 == "More than 20 years", "20+ residents", "20- residents")) %>% 
+  # remove rows that did not answer this question
+  filter(income_gap_20yrs_d18 != 'Skipped')
+# check if the new column created align with expectations
+head(data_sub)
+```
+
+Since we are comparing responses between two independent groups (those who have lived in the city for more than 20 years and those who have not) and the dependent variable of interest (income_gap_20yrs_d18, finopportunity_d18, income_ladder_d18, finwellbeing_d18) are categorical with multiple response options, a Chi-square test is more appropriate. Let's first create a contingency table. 
+
+```{r}
+contigency_table <- table(data_sub$long_term, data_sub$income_gap_20yrs_d18)
+contigency_table
+```
+
+Since the two groups have different number of people, it is difficult to see from the contingency table whether there is a statistical significant difference in the answers between the two groups. 
+
+```{r}
+chisq.test(contigency_table)
+```
+
+For **income gaps over 20 years**, the Chi-square test shows a statistically significant difference in the distribution of responses between long-term residents (20+ years) and newer residents (less than 20 years), with a p-value of 0.0064. This suggests that the two groups have different perceptions of income gaps.
+
+```{r}
+library(chisq.posthoc.test)
+chisq.posthoc.test(contigency_table, method="bonferroni")
+```
+
+Yet, after adjusting for multiple comparisons, the “Don’t know” category is the only one showing a statistically significant difference (p-value = 0.0414). Residents who have lived in the city for less than 20 years are significantly more likely to respond with "Don’t know" compared to long-term residents. No statistically significant differences were found in other categories after the correction.
+
+We repeat the same analysis for the other three variables. 
+
+```{r}
+data_sub <- data_sub %>% 
+  filter(finopportunity_d18 != "Skipped") %>% 
+  filter(income_ladder_d18 != "Skipped") %>% 
+  filter(finwellbeing_d18 != "Skipped") 
+# the only change is the dependent variable to finopportunity_d18
+contigency_table <- table(data_sub$long_term, data_sub$finopportunity_d18)
+chisq.test(contigency_table)
+chisq.posthoc.test(contigency_table, method="bonferroni")
+```
+
+For **economic opportunity in Detroit (finopportunity_d18)**, the p-value of 0.0684 in Chi-square test indicates that there is no statistically significant difference in how long-term and newer residents perceive economic opportunity in Detroit. The posthoc test indicates that no individual response category showed significant differences between the two groups after Bonferroni correction.
+
+```{r}
+# the only change is the dependent variable to finopportunity_d18
+contigency_table <- table(data_sub$long_term, data_sub$income_ladder_d18)
+chisq.test(contigency_table)
+chisq.posthoc.test(contigency_table, method="bonferroni")
+```
+
+For **income mobility compared to parents (income_ladder_d18)**, the p-value of 1.946e-06 shows a highly significant difference between the two groups in terms of perceived income mobility. The posthoc test indicates that long-term residents are significantly more likely to believe it is a great deal easier to move up the income ladder (p = 0.0035), while newer residents are significantly more likely to believe it is a great deal harder (p = 0.0060) and somewhat harder (p = 0.0131) compared to long-term residents. Other categories do not show significant differences.
+
+<span style="color:purple">[zhixuan's comment]: one fix -- p = 0.0131 belongs to "Somewhat easier", not "Somewhat harder" (check the column names in the posthoc output; "Somewhat harder" has p = 0.25, not significant). The residual for 20+ residents on "Somewhat easier" is positive, so long-term residents are more likely to say it's somewhat easier. The overall story doesn't change: long-term residents lean "easier", newer residents lean "a great deal harder".</span>
+
+```{r}
+# the only change is the dependent variable to finopportunity_d18
+contigency_table <- table(data_sub$long_term, data_sub$finwellbeing_d18)
+chisq.test(contigency_table)
+chisq.posthoc.test(contigency_table, method="bonferroni")
+```
+
+For **financial well-being over 20 years (finwellbeing_d18)**, the p-value of 2.491e-12 shows a highly significant difference in financial well-being perceptions between long-term and newer residents. The posthoc test shows that long-term residents are significantly more likely to believe their financial well-being is a great deal better (p = 0.0092) or somewhat better (p = 0.0063) compared to 20 years ago. Newer residents are significantly more likely to believe their financial well-being is a great deal worse (p = <0.0001) or about the same as 20 years ago (p = 0.0029).
+
+<span style="color:purple">[zhixuan's comment]: one fix -- "About the same as 20 years ago" goes the other way. The residual is negative for 20- residents (-3.68) and positive for 20+ residents, so it's the long-term residents who are more likely to answer "about the same". Read the sign of the residual to tell which group is over-represented: positive = more responses than expected.</span>
+
+In summary, while perceptions of economic opportunity and income gaps are similar across the groups, long-term residents tend to have a more optimistic view of income mobility and financial well-being compared to newer residents, who perceive greater challenges in both areas.
+
+## Practice Questions
+
+### Q1 Understand survey code 
+
+Aim: practice navigating survey data using a codebook.
+
+If you want to explore whether Detroit residents had explored the use of meal delivery apps, which column stores the relevant data? [Hint: find out which column / code corresponds to the respective survey question by examining the original survey or the codebook. The answer is food_delivery_d18]
+
+### Q2 Create a bar chart to show the number of people that answer each option for the meal delivery app question. 
+
+Aim: practice visualizing categorical survey responses through bar charts.
+
+```{r eval=FALSE}
+# starter code 
+library(tidyverse)
+library(readxl)
+data <- read_excel('Wave 18 DMACS_External_Final.xlsx')
+```
+
+### Q3 Survey response difference by groups 
+
+Aim: practice applying statistical tests to make meaningful conclusions from surveys.
+
+Choose the appropriate statistical test to answer the question: does meal delivery app usage differ significantly between people above 50 years old (>50) and those equal or below (<=50)? [Hint: Yes. The p-value for the chi-square test is <0.05, and the posthoc test shows that people below 50 years old are much more likely to answer Yes than residents above 50 years old]
