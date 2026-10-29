@@ -1,0 +1,612 @@
+---
+title: "Lab 9: Prediction and Regression Diagnostics"
+subtitle: "URP 506 Planning Methods"
+author: "Zhixuan Qi"
+date: "Fall 2026"
+date-format: "[Fall] YYYY"
+format:
+  revealjs:
+    theme: default
+    slide-number: true
+    code-line-numbers: false
+    fig-width: 9
+    fig-height: 4.2
+    fig-align: center
+execute:
+  echo: true
+  warning: false
+  message: false
+---
+
+```{r}
+#| label: setup
+#| include: false
+# load MASS before dplyr, so dplyr's select() wins
+library(MASS)
+library(car)
+library(lmtest)
+library(ggplot2)
+library(dplyr)
+
+# shared look for every plot in the deck (same as Lab 4 to 7)
+teal <- c(light = "#c3f3ec", mid1 = "#92ebe0", mid2 = "#4dd8c8", dark = "#35cdb9")
+navy <- "#1f3a60"
+accent <- "#e8702a"   # highlight color for picked-out points
+
+theme_lab <- theme_classic(base_size = 18) +
+  theme(axis.line = element_line(linewidth = 0.8))
+
+# print summary(lm) from "Coefficients:" down, so it fits on a slide
+show_fit <- function(model) {
+  out <- capture.output(summary(model))
+  out <- out[grep("^Coefficients", out):length(out)]
+  cat(out[out != ""], sep = "\n")
+}
+
+calc_rmse <- function(observed, predicted) sqrt(mean((observed - predicted)^2))
+f3 <- function(x) sprintf("%.3f", x)
+f4 <- function(x) sprintf("%.4f", x)
+
+# same data, split, and models as the handout
+chainness_joined <- read.csv("chainness_by_MSA_joined.csv")
+
+# Lab 7's walk score line, for the warm-up
+m_walk <- lm(chain_pct ~ walkscore, data = chainness_joined)
+pred_40 <- predict(m_walk, newdata = data.frame(walkscore = 40))
+
+set.seed(123)
+chainness_joined <- chainness_joined |>
+  mutate(set = ifelse(runif(n()) < 0.8, "training", "test"))
+chainness_train <- chainness_joined |> filter(set == "training")
+chainness_test <- chainness_joined |> filter(set == "test")
+
+m <- lm(chain_pct ~ median_income + walkscore + pop_density + trump_pct, data = chainness_train)
+chainness_test$predicted_chain_pct <- predict(m, newdata = chainness_test)
+rmse_m <- calc_rmse(chainness_test$chain_pct, chainness_test$predicted_chain_pct)
+rmse_base <- calc_rmse(chainness_test$chain_pct, mean(chainness_train$chain_pct))
+rmse_train <- calc_rmse(chainness_train$chain_pct, fitted(m))
+
+# overfitting demo: 15 random MSAs, a straight line vs. a wiggly curve
+set.seed(1)
+small <- chainness_joined |> slice_sample(n = 15)
+rest <- chainness_joined |>
+  anti_join(small, by = "MSA_GEOID") |>
+  filter(walkscore >= min(small$walkscore), walkscore <= max(small$walkscore))
+fit_line <- lm(chain_pct ~ walkscore, data = small)
+fit_wiggly <- lm(chain_pct ~ poly(walkscore, 6), data = small)
+of_rmse <- function(model, data) f3(calc_rmse(data$chain_pct, predict(model, newdata = data)))
+
+# trade-off: drop pop_density vs. drop walkscore
+m_no_density <- lm(chain_pct ~ median_income + walkscore + trump_pct, data = chainness_train)
+m_no_walk <- lm(chain_pct ~ median_income + pop_density + trump_pct, data = chainness_train)
+adj_r2 <- function(model) f3(summary(model)$adj.r.squared)
+test_rmse <- function(model) f4(calc_rmse(chainness_test$chain_pct, predict(model, newdata = chainness_test)))
+p_of <- function(model, term) summary(model)$coefficients[term, "Pr(>|t|)"]
+
+# full-data model for the diagnostics
+m2 <- lm(chain_pct ~ median_income + walkscore + pop_density + trump_pct, data = chainness_joined)
+diag_df <- chainness_joined |>
+  mutate(fitted_values = fitted(m2), residuals = residuals(m2),
+         cooksd = cooks.distance(m2), row_number = row_number())
+is_nyc <- grepl("^New York", diag_df$MSA_NAME)
+nyc <- diag_df[is_nyc, ]
+m2_no_nyc <- lm(chain_pct ~ median_income + walkscore + pop_density + trump_pct,
+                data = chainness_joined[!is_nyc, ])
+
+rmse_in <- calc_rmse(chainness_joined$chain_pct, fitted(m2))
+
+log_model <- lm(log(chain_pct) ~ log(median_income) + walkscore + pop_density + trump_pct,
+                data = chainness_joined)
+```
+
+## Roadmap
+
+1. Logistics
+2. Making a prediction
+3. How good is the prediction?
+4. Choosing variables
+5. Reading residuals and outliers
+6. Two more checks, and the log model
+
+# Logistics
+
+## Logistics
+
+- **Lab 9 due:** Thu 11/5, 10:00 AM
+- **Two new packages** today. Install them once, before you start:
+
+```{r}
+#| eval: false
+install.packages(c("car", "lmtest"))
+```
+
+- `MASS` comes with R, and `plotly` is from Lab 7
+- **Course site:** [navxihziq.github.io/urp-506-lab](https://navxihziq.github.io/urp-506-lab/)
+
+# Making a Prediction
+
+## A prediction is just plugging in x
+
+Lab 7's line: $\widehat{\text{chain\_pct}} = `r f3(coef(m_walk)[1])` - `r sprintf("%.4f", -coef(m_walk)[2])` \times \text{walkscore}$
+
+**Check-in:** What percent chain do we predict for an MSA with a walk score of 40?
+
+::: {.fragment}
+::: {style="font-size: 80%;"}
+```{r}
+m_walk <- lm(chain_pct ~ walkscore, data = chainness_joined)
+b <- coef(m_walk)
+b[["(Intercept)"]] + b[["walkscore"]] * 40               # plug in by hand
+predict(m_walk, newdata = data.frame(walkscore = 40))   # let R do it
+```
+:::
+
+About **`r round(pred_40 * 100, 1)`%** chains. That's all a prediction is.
+:::
+
+::: {.notes}
+Same idea as Xiaofan's Y = 0.74x + 8.4 example in lecture. Ask the class to do it in their heads first, then run the code. Doing it with the rounded numbers on the slide gives 0.393, not 0.391, which is a good reason to let R use the full coefficients. b[["walkscore"]] pulls one coefficient out by name. predict() does the same plugging in, and we'll use it for every prediction from here on. With more predictors, we plug in a value for each one. The hard part isn't making the prediction. It's knowing how far off it is likely to be, which is the rest of today.
+:::
+
+## `predict()` does the plugging in
+
+```{r}
+m2 <- lm(chain_pct ~ median_income + walkscore + pop_density + trump_pct,
+         data = chainness_joined)
+chainness_joined$predicted_chain_pct <- predict(m2, newdata = chainness_joined)
+```
+
+- `newdata` = the rows you want predictions for. It needs the **same column names** as the model
+- No `newdata`? `predict(m2)` gives predictions for the rows the model was fit on, same as `fitted(m2)`
+- `predict()` is built into R. No package needed
+
+::: {.notes}
+predict() looks up each predictor by name in newdata, multiplies by the coefficients, and adds the intercept. If a column is missing or misspelled in newdata, you get an error saying the object wasn't found. The handout's function table says predict() is from car, but it's base R. For now we predict the same MSAs we fit on. We'll see in a few slides why that's a problem.
+:::
+
+# How Good Is the Prediction?
+
+## RMSE by hand
+
+::: {style="font-size: 75%;"}
+| County | Observed | Predicted | Error | Squared |
+|---|---|---|---|---|
+| A | 0.5 | 0.7 | -0.2 | 0.04 |
+| B | 0.5 | 0.4 | 0.1 | 0.01 |
+:::
+
+1. Find each error (observed minus predicted)
+2. Square them, so negatives don't cancel out positives
+3. Take the mean: (0.04 + 0.01) / 2 = 0.025
+4. Take the square root: $\sqrt{0.025}$ = **0.158**
+
+::: {.fragment}
+Same unit as y. chain_pct is 0 to 1, so the predictions are typically off by about **15.8 percentage points**, not 15.8%.
+:::
+
+::: {.notes}
+Xiaofan's lecture example. Step 4 undoes the squaring, so the answer is back in the units of chain_pct. Same trap as Lab 7: 0.158 on a 0-to-1 scale is 15.8 percentage points. Also, RMSE is not exactly the average error. Squaring gives big misses more weight, so RMSE is a bit larger than the plain average of the errors. "Typical size of an error" is the safest wording.
+:::
+
+## RMSE in R
+
+```{r}
+rmse <- sqrt(mean((chainness_joined$chain_pct - chainness_joined$predicted_chain_pct)^2))
+rmse
+```
+
+- Read it inside out: **error**, **square**, **mean**, **square root**
+- Lower is better
+- `m2`'s predictions are typically off by about **`r round(rmse_in * 100, 1)` percentage points**
+
+::: {.notes}
+The four steps from the last slide, in one line. The parentheses run from the inside out, the same order as the steps. Keep observed and predicted in the same order every time. Since we square, flipping them gives the same answer, but it matters for residuals later.
+:::
+
+## R-squared or RMSE?
+
+Both measure how well the model fits. They answer different questions.
+
+::: {style="font-size: 70%;"}
+| | R-squared | RMSE |
+|---|---|---|
+| Answers | How much of the variation is explained? | How far off are the predictions? |
+| Unit | none, 0 to 1 | same as y |
+| Use it to | compare models with the same y | compare how far off predictions are, and explain the error in real terms |
+:::
+
+::: {.fragment}
+Say "predictions are typically off by about `r round(rmse_in * 100, 1)` percentage points" to a planning board, not "R-squared is `r f3(summary(m2)$r.squared)`".
+:::
+
+::: {.notes}
+This is Xiaofan's comparison slide, condensed. R-squared is relative: a share of the variation. RMSE is absolute: in the units of y. For prediction, RMSE is the one to report.
+:::
+
+## Overfitting
+
+A straight line and a wiggly curve, both fit to the same **15 random MSAs**:
+
+```{r}
+#| label: fig-overfit
+#| echo: false
+#| fig-height: 3.3
+grid <- tibble(walkscore = seq(min(small$walkscore), max(small$walkscore), length.out = 300))
+curves <- bind_rows(
+  grid |> mutate(model = "Straight line", chain_pct = predict(fit_line, newdata = grid)),
+  grid |> mutate(model = "Wiggly curve", chain_pct = predict(fit_wiggly, newdata = grid))
+)
+ggplot(mapping = aes(x = walkscore, y = chain_pct)) +
+  geom_point(data = rest, colour = "grey85", size = 1.5) +
+  geom_line(data = curves, aes(colour = model), linewidth = 1.2) +
+  geom_point(data = small, colour = navy, size = 3) +
+  scale_colour_manual(values = c("Straight line" = navy, "Wiggly curve" = accent), name = NULL) +
+  labs(x = "Walk Score", y = "chain_pct") +
+  theme_lab +
+  theme(legend.position = "top")
+```
+
+::: {style="font-size: 65%;"}
+| RMSE | Straight line | Wiggly curve |
+|---|---|---|
+| On the 15 MSAs it learned from (dark dots) | `r of_rmse(fit_line, small)` | **`r of_rmse(fit_wiggly, small)`** |
+| On the other MSAs (grey dots) | **`r of_rmse(fit_line, rest)`** | `r of_rmse(fit_wiggly, rest)` |
+:::
+
+::: {.notes}
+The wiggly curve bends to chase every dot, so its error on those 15 MSAs is lower. But most of those bends are random noise in 15 MSAs, not a real pattern, so it does worse on the MSAs it never saw. That's overfitting: it memorized the answers instead of learning the pattern. The lesson: an RMSE computed on the same data the model learned from looks better than it really is. Setup, for the curious: set.seed(1), slice_sample(n = 15), and the curve is a degree-6 polynomial, poly(walkscore, 6). The grey dots are only the MSAs whose walk score falls inside the 15's range, since outside it the curve shoots off.
+:::
+
+## Why split into training and test?
+
+```{r}
+#| label: fig-split
+#| echo: false
+#| fig-height: 1.3
+chainness_joined |>
+  count(set) |>
+  mutate(set = factor(set, levels = c("test", "training")),
+         label = paste0(ifelse(set == "training", "Training", "Test"), "\n",
+                        n, " (", round(n / sum(n) * 100), "%)")) |>
+  ggplot(aes(x = n, y = "", fill = set)) +
+  geom_col(width = 1) +
+  geom_text(aes(label = label), position = position_stack(vjust = 0.5),
+            colour = "white", size = 6, lineheight = 0.9) +
+  scale_fill_manual(values = c(training = teal[["dark"]], test = accent)) +
+  theme_void() +
+  theme(legend.position = "none")
+```
+
+- **Training** fits the model. **Test** is held back, and checks the model on MSAs it **has never seen**
+- The test set plays the role of future data, so its RMSE is an honest grade
+
+::: {.fragment}
+::: {style="font-size: 80%;"}
+Machine learning (e.g., NLP models) often adds a third piece, a **validation set**, for tuning the model along the way. Then the test set stays untouched until the very end.
+:::
+:::
+
+::: {.notes}
+Grading a model on the data it learned from is like grading yourself with the answer key in hand. We just saw how that flatters an overfit model. So we hide 20% of the MSAs, fit on the other 80%, and only then check on the hidden 20%. In machine learning, people often try many versions of a model. If you pick the best version using the test set, the test set stops being "unseen". A validation set takes that role, and the test set is used once at the end. We don't need one today, since we fit one model.
+:::
+
+## Splitting in R
+
+```{r}
+#| eval: false
+set.seed(123)
+chainness_joined <- chainness_joined |>
+  mutate(set = ifelse(runif(n()) < 0.8, "training", "test"))
+chainness_train <- chainness_joined |> filter(set == "training")
+chainness_test <- chainness_joined |> filter(set == "test")
+```
+
+- `runif(n())` rolls a number from 0 to 1 for each row. Below 0.8 goes to training
+- Each row has an 80% chance, so the split is only close to 80/20 (`r sum(chainness_joined$set == "training")` and `r sum(chainness_joined$set == "test")`)
+- Run `set.seed(123)` **right before** `runif()` every time, or you get a different split
+
+::: {.notes}
+set.seed() makes the random roll repeatable. If you run the mutate() line twice without resetting the seed, the second run gives a new split, and none of your numbers will match the handout. The handout has a note on why 42 isn't a magic seed.
+:::
+
+## Test RMSE
+
+```{r}
+m <- lm(chain_pct ~ median_income + walkscore + pop_density + trump_pct,
+        data = chainness_train)
+chainness_test$predicted_chain_pct <- predict(m, newdata = chainness_test)
+sqrt(mean((chainness_test$chain_pct - chainness_test$predicted_chain_pct)^2))
+```
+
+- On the training MSAs: `r f4(rmse_train)`. On the test MSAs: **`r f4(rmse_m)`**
+- A bit worse on new MSAs, as expected. Only a little, so this model isn't badly overfit
+
+::: {.notes}
+Fit on training only, predict on test only. A straight-line model with four predictors and 300 rows doesn't have much room to chase noise, which is why the two numbers are close. The wiggly curve on 15 MSAs had lots of room, and the gap was big.
+:::
+
+## Is `r f4(rmse_m)` good?
+
+Compare it with a model that has **no predictors** and just guesses the training average for every MSA.
+
+::: {style="font-size: 75%;"}
+| Model | Test RMSE |
+|---|---|
+| Guess the average every time | `r f4(rmse_base)` |
+| Our model (4 predictors) | `r f4(rmse_m)` |
+:::
+
+::: {.fragment}
+Our model cuts the typical error by about **`r round((1 - rmse_m / rmse_base) * 100)`%**. A real improvement, but a modest one.
+:::
+
+::: {.fragment}
+Also, chain_pct only runs from `r f3(min(chainness_joined$chain_pct))` to `r f3(max(chainness_joined$chain_pct))` here, not 0 to 1. Compare RMSE with the spread of your data, not the widest possible range.
+:::
+
+::: {.notes}
+An RMSE number means little on its own. The handout compares it with a 0-to-1 range and calls it reasonably accurate, but no MSA is below 15% or above 60%. A model that knows nothing still gets 0.087. This is the "good fit is not good prediction" point from Xiaofan's takeaway slide: an R-squared of about 0.33 on the training data turns into a modest gain on the test data.
+:::
+
+# Choosing Variables
+
+## Stepwise selection with AIC
+
+```{r}
+#| eval: false
+library(MASS)
+stepwise_model <- stepAIC(m, direction = "both")
+```
+
+::: {style="font-size: 60%;"}
+```{r}
+#| echo: false
+out <- capture.output(stepwise_model <- stepAIC(m, direction = "both"))
+cat(out[1:10], sep = "\n")
+```
+:::
+
+- Each row tries dropping one variable. Dropping `pop_density` gives the lowest AIC, so it goes
+- Lower AIC = better **balance** of fit and simplicity. The fit (RSS) actually gets slightly **worse**
+
+::: {.notes}
+"both" means each step can drop a variable or add one back. AIC rewards a good fit and penalizes every extra variable. Dropping pop_density makes the leftover error (RSS) go up a little, from 1.6396 to 1.6426, but saving a variable is worth more under AIC, so the total goes down. After that, no single drop or add lowers AIC, so it stops. That's the "less complex model with almost the same power" idea from lecture.
+:::
+
+## Heads-up, `MASS` breaks `select()`
+
+`MASS` also has a function called `select()`. Load it after `tidyverse`, and it hides dplyr's.
+
+```{r}
+#| eval: false
+library(tidyverse)
+library(MASS)
+chainness_joined %>% select(MSA_NAME)
+#> Error in select(., MSA_NAME) : unused argument (MSA_NAME)
+```
+
+**Fix:** write `dplyr::select()`, or restart R and load `MASS` first.
+
+::: {.notes}
+When two packages have a function with the same name, the one loaded last wins. R tells you this in the startup message ("The following object is masked from package:dplyr: select"), but it's easy to miss. This is one of the most common errors this week, so keep it in mind for the practice questions.
+:::
+
+## Not significant does not mean "drop it"
+
+`pop_density` and `walkscore` are strongly correlated (r = 0.73). Which one would a planner keep?
+
+::: {style="font-size: 70%;"}
+| Model (training set) | Adjusted R-squared | Test RMSE |
+|---|---|---|
+| Drop `pop_density` | `r adj_r2(m_no_density)` | `r test_rmse(m_no_density)` |
+| Drop `walkscore` | `r adj_r2(m_no_walk)` | `r test_rmse(m_no_walk)` |
+:::
+
+::: {.fragment}
+Walk score is harder to collect and keep up to date. Dropping it costs a bit of accuracy. That might be worth it.
+:::
+
+::: {.fragment}
+And once `walkscore` is out, `pop_density` turns **significant** (p = `r f3(p_of(m_no_walk, "pop_density"))`). The two share most of what they explain.
+:::
+
+::: {.notes}
+From lecture: theory first, then balance simplicity and power. The p-value of pop_density in the full model only says it adds little once walk score is already there. Alone, or without walk score, it carries much of the same information. Note that its sign also flips, from positive to negative, once walkscore is gone. Another example of how correlated predictors trade places.
+:::
+
+# Residuals and Outliers
+
+## Residual = observed minus predicted
+
+```{r}
+#| label: fig-resid
+#| echo: false
+#| fig-height: 3.8
+picks <- diag_df |> filter(grepl("^Logan|^Ocean City", MSA_NAME))
+ggplot(diag_df, aes(x = fitted_values, y = residuals)) +
+  geom_hline(yintercept = 0, linetype = "dashed", colour = navy, linewidth = 0.8) +
+  geom_point(colour = "grey70", size = 2) +
+  geom_point(data = picks, colour = accent, size = 3) +
+  geom_text(data = picks, aes(label = MSA_NAME), colour = accent, size = 5,
+            hjust = -0.1, vjust = 0.5) +
+  labs(x = "Predicted chain_pct", y = "Residual") +
+  theme_lab
+```
+
+- **Above 0:** more chains than predicted (Logan, UT-ID)
+- **Below 0:** fewer chains than predicted (Ocean City, NJ, a beach town)
+
+::: {.notes}
+Each dot is one MSA from m2, the model fit on all the data. A positive residual means the observed value is higher than predicted. Ocean City has fewer chains than MSAs with a similar income, walk score, density, and politics, probably because tourists at the beach go for local places. The practice Q3 asks for the lowest point, so read the sign carefully: lowest means the most negative residual.
+:::
+
+## What should a residual plot look like?
+
+```{r}
+#| label: fig-patterns
+#| echo: false
+#| fig-height: 4
+set.seed(1)
+n <- 150
+x <- runif(n, 0, 10)
+patterns <- bind_rows(
+  tibble(panel = "A", x = x, y = rnorm(n, 0, 1)),
+  tibble(panel = "B", x = x, y = rnorm(n, 0, 0.15 + 0.25 * x)),
+  tibble(panel = "C", x = x, y = 0.35 * (x - 5)^2 - 3 + rnorm(n, 0, 0.8)),
+  tibble(panel = "D", x = x, y = rexp(n, 1) - 1)
+)
+ggplot(patterns, aes(x = x, y = y)) +
+  geom_hline(yintercept = 0, linetype = "dashed", colour = navy) +
+  geom_point(colour = teal[["dark"]], size = 1.5) +
+  facet_wrap(~panel, nrow = 1) +
+  labs(x = "Predicted", y = "Residual") +
+  theme_lab +
+  theme(axis.text = element_blank(), axis.ticks = element_blank())
+```
+
+::: {.fragment}
+::: {style="font-size: 75%;"}
+**A** random cloud, good. **B** spread grows (heteroskedasticity). **C** a curve (nonlinearity). **D** a few big misses on one side only (unbalanced y, try a log).
+:::
+:::
+
+::: {.notes}
+Made-up data, one pattern per panel. Ask the class first, then reveal. A is what we want: no shape at all, same spread everywhere. In B, the model is fine for some predictions and much worse for others. In C, a straight line is the wrong shape. In D, most residuals sit a little below zero with a long tail above, which a log of y can help with. Our m2 plot on the last slide looks closest to A, with a few outliers.
+:::
+
+## NYC is far from the others, not from the line
+
+```{r}
+#| label: fig-cooks
+#| echo: false
+#| fig-height: 3.4
+ggplot(diag_df, aes(x = row_number, y = cooksd)) +
+  geom_point(colour = "grey60", size = 2) +
+  geom_point(data = nyc, colour = accent, size = 3.5) +
+  geom_text(data = nyc, aes(label = "New York"), colour = accent, size = 5, hjust = 1.15) +
+  labs(x = "Row number", y = "Cook's distance") +
+  theme_lab
+```
+
+::: {style="font-size: 75%;"}
+- NYC's residual (`r f3(nyc$residuals)`) isn't extreme, but its **density** is. At `r format(round(nyc$pop_density), big.mark = ",")`, it's more than double any other MSA
+- Cook's distance asks: how much do the results change if we drop this one point?
+:::
+
+::: {.notes}
+Cook's distance flags points that pull the model, either because they are far from the line or because they are far from the other MSAs on the x side. NYC is the second kind. Dropping it barely moves R-squared (next slide), but it changes the coefficients. Use plotly's ggplotly() in the handout to hover and find it.
+:::
+
+## So should we drop NYC?
+
+::: {style="font-size: 70%;"}
+| | With NYC | Without NYC |
+|---|---|---|
+| R-squared | `r f3(summary(m2)$r.squared)` | `r f3(summary(m2_no_nyc)$r.squared)` |
+| `pop_density` p-value | `r f3(p_of(m2, "pop_density"))` | `r f3(p_of(m2_no_nyc, "pop_density"))` |
+:::
+
+- R-squared barely moves (it goes **down** a little)
+- But `pop_density` turns significant. One city was hiding it
+
+::: {.fragment}
+Outliers aren't mistakes to clean out. **Ask why first.** NYC is real data, and it's the reason the density coefficient looks the way it does.
+:::
+
+::: {.notes}
+The handout says removing NYC should improve R-squared a lot. It doesn't. What changes is the story about density. So whether to keep NYC depends on the question. If the model is meant for small and mid-size MSAs, it's reasonable to drop NYC and say so. If it's meant for every MSA, keep it. Either way, report what you did. Lecture: outliers can be the most interesting cases.
+:::
+
+# Two More Checks
+
+## Uneven spread (heteroskedasticity)
+
+```{r}
+bptest(m2)
+```
+
+- $H_0$: the spread of the residuals is the same everywhere
+- $p$ = `r f3(bptest(m2)$p.value)` > 0.05, so we **fail to reject** $H_0$
+- That means **not enough evidence** of uneven spread. It does **not** prove the spread is even
+
+::: {.notes}
+The Breusch-Pagan test checks pattern B from the residual plots slide with a number instead of our eyes. Same logic as every test in this class: failing to reject is not proving the null. With p = 0.09, there might be a little uneven spread, just not enough to be sure. Why it matters: uneven spread throws off the standard errors, so p-values can be too small or too big.
+:::
+
+## Correlated predictors (multicollinearity)
+
+```{r}
+vif(m2)
+```
+
+- VIF above 5 is a problem, above 10 a big one. All of ours are under 2.5
+- Correlated predictors **don't** make coefficients wrong on average. They make them **less precise**. Standard errors and p-values get bigger, and estimates jump around when you add or drop a variable
+
+::: {.notes}
+VIF says how many times bigger a coefficient's variance is because its predictor overlaps with the others. The lecture and the handout both say multicollinearity biases the estimates, but that's not quite right. The estimates are still right on average. They just get noisy. The pop_density sign flip we saw comes from the same overlap with walkscore. If VIF is high, lecture's fix is to remove one of the overlapping variables.
+:::
+
+## Log transformation
+
+```{r}
+#| label: fig-log
+#| echo: false
+#| fig-height: 2.8
+nyc_marks <- tibble(scale = factor(c("pop_density", "log(pop_density)"),
+                                   levels = c("pop_density", "log(pop_density)")),
+                     value = c(nyc$pop_density, log(nyc$pop_density)))
+bind_rows(
+  tibble(scale = "pop_density", value = chainness_joined$pop_density),
+  tibble(scale = "log(pop_density)", value = log(chainness_joined$pop_density))
+) |>
+  mutate(scale = factor(scale, levels = c("pop_density", "log(pop_density)"))) |>
+  ggplot(aes(x = value)) +
+  geom_histogram(bins = 30, fill = teal[["mid2"]], colour = "white") +
+  # NYC's single bar is too short to see, so mark it
+  geom_point(data = nyc_marks, aes(x = value, y = 4), colour = accent, size = 3) +
+  geom_text(data = nyc_marks, aes(x = value, y = 4, label = "NYC"), colour = accent,
+            size = 5, vjust = -0.8) +
+  facet_wrap(~scale, scales = "free_x") +
+  labs(x = NULL, y = "Count") +
+  theme_lab
+```
+
+A log squeezes big values together. NYC is still the densest, but much closer to the rest.
+
+::: {.notes}
+Lecture's example: log10 of 1000 is 3 and of 100 is 2, so a gap of 900 becomes a gap of 1. R's log() is the natural log, but the idea is the same. Logs help when a variable has a long right tail or the residuals look like pattern D. Logs only work on positive numbers, so check for zeros first.
+:::
+
+## Reading a log model
+
+::: {style="font-size: 70%;"}
+| Model | Read the coefficient as | Example from the handout |
+|---|---|---|
+| `y ~ x` | change in y per 1 unit of x | |
+| `log(y) ~ x` | about **(coef x 100)%** change in y per 1 unit of x | `walkscore` = `r f4(coef(log_model)["walkscore"])` -> one more point, about `r sprintf("%.2f", -coef(log_model)["walkscore"] * 100)`% fewer chains |
+| `log(y) ~ log(x)` | **%** change in y per **1%** change in x | `log(median_income)` = `r f4(coef(log_model)["log(median_income)"])` -> 1% more income, about `r sprintf("%.2f", -coef(log_model)["log(median_income)"])`% fewer chains |
+:::
+
+::: {.fragment}
+These are **relative** changes. A 0.34% drop from 40% chains is 39.86%, not 39.66%.
+:::
+
+::: {.notes}
+In the handout's log model, only median_income is logged on the right side, so it's "log-log" for median_income only. For walkscore, pop_density, and trump_pct, multiply by 100 for an approximate percent change. Note the flip from Lab 7: there, chain_pct changes were in percentage points. Once y is logged, changes are relative percents.
+:::
+
+# Next
+
+## Next
+
+1. Install `car` and `lmtest` if you haven't
+2. Do the practice questions. Q1 has **no** train-test split: fit and predict on the full data
+3. **Q3** asks for the MSA_GEOID, not the name
+4. Watch out for `MASS` hiding `select()`
+5. Complete the quiz: **Canvas -> Assignments -> Lab 9**, due Thu 11/5, 10:00 AM
+
+Feel free to leave once you're done.
+
+::: {.notes}
+For Q2, use the RMSE slide: say percentage points and compare with how spread out chain_pct is. For Q3, add the residuals as a column and sort, rather than squinting at the labels on the plot.
+:::
