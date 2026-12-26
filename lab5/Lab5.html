@@ -530,6 +530,14 @@ is the tidyverse pipe. Base R (4.1+) now has its own pipe,
 <code>chainness |&gt; left_join(factors, by = &quot;MSA_GEOID&quot;)</code>.
 You’ll see both in the wild. We use <code>|&gt;</code> in the slides,
 but either one is fine in your code.</span></p>
+<p><span style="color:purple">[zhixuan’s comment]: small correction to
+the text above. <code>left_join()</code> keeps every row of the first
+(left) table, whether or not it finds a match. Rows with no match get
+<code>NA</code> in the new columns. The join that keeps only matched
+rows is <code>inner_join()</code>. Here it makes no difference, since
+all 380 MSAs in <code>chainness</code> have a match in
+<code>factors</code>. But it matters when two tables don’t line up
+perfectly.</span></p>
 </div>
 <div id="box-plot-to-check-normality-assumption" class="section level3">
 <h3>Box-plot to check normality assumption</h3>

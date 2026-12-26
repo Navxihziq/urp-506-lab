@@ -95,6 +95,8 @@ head(chainness_joined)
 
 <span style="color:purple">[zhixuan's comment]: `%>%` is the tidyverse pipe. Base R (4.1+) now has its own pipe, `|>`, which does the same thing here and needs no package: `chainness |> left_join(factors, by = "MSA_GEOID")`. You'll see both in the wild. We use `|>` in the slides, but either one is fine in your code.</span>
 
+<span style="color:purple">[zhixuan's comment]: small correction to the text above. `left_join()` keeps every row of the first (left) table, whether or not it finds a match. Rows with no match get `NA` in the new columns. The join that keeps only matched rows is `inner_join()`. Here it makes no difference, since all 380 MSAs in `chainness` have a match in `factors`. But it matters when two tables don't line up perfectly.</span>
+
 ### Box-plot to check normality assumption
 
 Before conducting t-tests, it is essential to check the data satisfies the normality assumption of the t-test. We can use box plots to visually inspect the distribution of `chain_pct` across different levels of a factor, such as `majority_vote`.

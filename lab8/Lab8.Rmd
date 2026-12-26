@@ -248,6 +248,8 @@ For **financial well-being over 20 years (finwellbeing_d18)**, the p-value of 2.
 
 In summary, while perceptions of economic opportunity and income gaps are similar across the groups, long-term residents tend to have a more optimistic view of income mobility and financial well-being compared to newer residents, who perceive greater challenges in both areas.
 
+<span style="color:purple">[zhixuan's comment]: small correction. The summary above says income gap answers are similar across the two groups, but the chi-square test earlier found a significant difference (p = 0.0064). Most of that difference comes from newer residents answering "Don't know" more often. Economic opportunity is the only one of the four questions with no significant difference (p = 0.0684).</span>
+
 ## Practice Questions
 
 ### Q1 Understand survey code 
