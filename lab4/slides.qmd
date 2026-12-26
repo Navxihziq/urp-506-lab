@@ -508,16 +508,6 @@ ggplot works differently. It wants one data frame, with one column for the value
 
 Feel free to leave once you're done.
 
----
-
-### Bonus: find the errors
-
-The handout contains a few **statistical errors in its descriptions** (interpretations, not code).
-
-Hint: read carefully whenever it talks about **populations**.
-
-Extra points for correct catches *(details to be confirmed)*. Say what's wrong and why.
-
 ::: {.notes}
-Usual routine: handout, practice questions, quiz, due before next lab. Leave when you're done. One more thing. The handout has some errors in how it describes the statistics, not in the code itself. I'm not telling you where. Hint: pay attention whenever it talks about populations. If you find one, write down what the handout says, what's actually true, and why. We're working out extra credit for correct catches; I'll confirm the details. This is good practice anyway: reading statistical claims skeptically is most of the job.
+Usual routine: handout, practice questions, quiz, due before next lab. Leave when you're done.
 :::

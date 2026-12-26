@@ -1,0 +1,520 @@
+---
+title: "Lab4: Probability Distribution and Data Visualization"
+output: html_document
+editor_options: 
+  chunk_output_type: console
+---
+
+**Xiaofan Liang** 
+**July 9th, 2025**
+
+**and Zhixuan Qi**
+**Updated on Dec 26th, 2026**
+
+## Learning Objectives
+By the end of this practical lab you will be able to:
+
+* Visualize histogram through `hist()` base R function 
+* Visualize box-plot through `boxplot()` base R function 
+* Compute Z-scores, and confidence intervals 
+* Normal Distribution Functions in R (Conversion between quantile and probability) 
+* (Optional) Visualize histogram through `ggplot2` package 
+* (Optional) Visualize box-plots with `ggplot2` R package 
+* (Optional) Sampling from a probability distribution 
+
+**CHEATSHEETS!** You are encouraged to download RStudio Cheatsheets. You can find them on RStudio website [here](https://posit.co/resources/cheatsheets/?type=posit-cheatsheets/), or a comprehensive list (more than what has been listed) [here](https://github.com/rstudio/cheatsheets/). For example, here you can find [base R syntax](https://rstudio.github.io/cheatsheets/base-r.pdf), [dplyr](https://rstudio.github.io/cheatsheets/data-transformation.pdf) (which contains most of the functions for data wrangling in tidyverse), and [ggplot2](https://rstudio.github.io/cheatsheets/data-visualization.pdf).  
+
+New functions are summarized below: 
+
+Functions               [Package If Any] Tasks   
+--------                --------------
+`hist()`                Creates a histogram of the given data values
+`boxplot()`             Creates a box plot of the given data values
+`rnorm()`               Create sample values from a normal distribution 
+`dnorm()`               Compute probability density value for a given value from a normal distribution 
+`pnorm()`               Compute cumulative probabilities of value given quantiles from a normal distribution 
+`qnorm()`               Compute quantile value given the proportion of data covered from a normal distribution 
+`pivot_longer()`        [tidyverse] Convert a wide table to a long table 
+`geom_vline()`          [ggplot2] Plot vertical line in a ggplot 
+`geom_boxplot()`        [ggplot2] Plot a box-plot in a ggplot  
+`scale_x_discrete()`    [ggplot2] Set the values for discrete x scale (axis) aesthetics
+`scale_fill_discrete()` [ggplot2] Set/Change the discrete fill scale 
+`set.seed()`            Create reproducible results when creating variables that take on random values
+--------        --------------
+
+### Setting Environment and Importing Data
+
+We will keep using `sample.csv` as the demonstration dataset. Remember to replace tha path to your local folder. 
+
+```{r}
+# set environment 
+#setwd("/Users/xfliang/University of Michigan Dropbox/Xiaofan Liang/UM_Teaching/URP506_F25/Lab/Lab4/")
+
+# import data 
+sample <- read.csv('sample.csv')
+
+# refresh memories of what the dataset looks like
+head(sample)
+```
+
+### Histogram 
+
+When a point estimate (e.g., mean, median) is not enough to describe complexity of the data (which usually happens when data do not have a normal distribution), we usually turn to histogram to have an intuitive understanding about data distribution. A histogram visually represents the frequency distribution of a dataset. 
+
+Note that, histogram is not a probability distribution. However, a histogram of a large sample (with appropriate bin width) converges to the shape of the underlying probability distribution. You can overlay a probability density function (PDF) on top of the histogram to compare the modeled probability distribution with sampled (observed) data (see the optional section on Sampling Distribution for more details).
+
+Here, let's keep it simple and look at an example with the Michigan counties' total population. 
+
+```{r}
+# Apply base R function hist() to a vector to see a histogram of values 
+hist(sample$pop)
+```
+
+This plot shows that most Michigan counties have their population lowered than 250000. Only few have high population count, which confirms our observation above that mean will not be a good point estimate (or representation) of the population count. 
+
+We can manipulate this graphic further, such as adding axis labels, plot title, and changing the number of breaks for the histogram. 
+
+```{r}
+hist(sample$pop, main="Histogram of Michigan Counties' Population", 
+     xlab='Population', ylab='Frequency', 
+     breaks=20)
+```
+
+## Box-plot 
+
+A box-plot (or box-and-whisker plot) is a standardized way of displaying the distribution of data based on a five-number summary: minimum, first quartile (Q1), median (Q2), third quartile (Q3), and maximum. It provides a visual summary that helps identify outliers, the spread, and the central tendency of the data.
+
+Compared with a histogram, a box-plot summarizes distribution with key statistics outlined above, so it is easier to compare groups of data side by side. However, Box-plot does not reveal the shape of distribution like the Histogram.
+
+```{r}
+boxplot(sample$median_income,
+        main = "Box-Plot of Michigan Counties' Median Incomes",
+        xlab = "Median Income",
+        ylab = "Value",
+        col = "skyblue")
+```
+
+You can also put multiple variables in one box-plot. 
+
+```{r}
+boxplot(sample$median_income, sample$population, sample$white_pct, 
+        names = c("Median Income", "Population","Percent White Population"),
+        main = "Box-Plots of Michigan Counties",
+        ylab = "Value",
+        col = c("skyblue", "lightgreen", "lightcoral"))
+```
+
+You will see that the box-plot above does not look very nice because the three variables have very different value range! We can normalize the three variables to between 0 and 1. 
+
+```{r}
+# Define a function that normalize a vector of data between 0 and 1
+normalize <- function(x) {
+  return ((x - min(x)) / (max(x) - min(x)))
+}
+
+boxplot(normalize(sample$median_income), normalize(sample$population), normalize(sample$white_pct), 
+        names = c("Median Income", "Population","Percent White Population"),
+        main = "Box-Plots of Michigan Counties",
+        ylab = "Normalized Value",
+        col = c("skyblue", "lightgreen", "lightcoral"))
+```
+
+We can interpret that the distribution of the median household income is close to normal distribution and it is slightly skewed to the left (toward the bottom of the box-plot). Population is significantly skewed to the left, with many counties with low population count and few with high population count. Percent white population is skewed to the right (toward the top of the box-plot), which means that most counties have high percentage of white population, though the distribution is more spread out than population.
+
+<span style="color:purple">[zhixuan's comment]: small correction. The skew directions above are flipped. A distribution is named after the side of its long tail, not the side where most values sit. Population has a few very large counties stretching a long tail toward high values, so it is skewed to the right. Median income is also skewed to the right, just less. Percent white has a few counties with a much lower share stretching the tail toward low values, so it is skewed to the left.</span>
+
+## Export Graphics from R 
+
+To save the RStudio graphic output, some packages will have their own save graph function (e.g., `ggplot2`). If you use base R functions like above, you can use the base R code in the following format, or click the export button in the plot window. You can wrap the following statements before and after the plotting functions. You can determine the image width and height and increase the resolution with `res` argument. 
+
+```{r eval=FALSE}
+# Open a graphics device to save the plot as a PNG file at that environment path, with 600 inch resolution
+png("graph_output.png", width = 8, height = 6, units = "in", res = 300)
+
+# Create the plot; please replace the code with the lines above that created the graphic. For example: 
+
+boxplot(sample$median_income,
+        main = "Box-Plot of Michigan Counties' Median Incomes",
+        xlab = "Median Income",
+        ylab = "Value",
+        col = "skyblue")
+
+# Close the graphics device
+dev.off()
+```
+
+After you run the code, go to the folder where the path leads to and a graph should be exported in your local folder. 
+
+## Z-Scores: Standardizing Data
+
+A Z-score indicates how many standard deviations a data point is from the mean. Z score is important because it converts any normal distribution into a standard normal distribution. 
+
+This transformation is important for several reasons:
+
+- **Simplifies Calculations**: By transforming to the standard normal distribution, we can use standard Z-tables to find probabilities and quantiles, avoiding the need to recalculate for each different normal distribution.
+- **Enables Comparisons**: It allows us to compare data points from different normal distributions on the same scale.
+- **Facilitates Inferences**: It is crucial for inferential statistics, such as hypothesis testing and confidence intervals, as many statistical methods assume a standard normal distribution.
+
+This is the formula for Z score: 
+
+\[ Z = \frac{X - \mu}{\sigma} \]
+
+Where:
+\( X \) is the value from the dataset.
+\( \mu \) is the mean of the distribution.
+\( \sigma \) is the standard deviation of the distribution.
+
+Using Z-scores, we can convert between quantiles and probabilities in the standard normal distribution. Here’s how:
+
+- **Finding Probabilities**: Given a Z-score, we can use Z-tables or statistical software to find the corresponding probability.
+  - Example: If \( Z = 1.96 \), the probability (area under the curve to the left of Z) is approximately 0.975.
+  
+- **Finding Quantiles**: Given a probability, we can use the inverse of the Z-table to find the corresponding Z-score.
+  - Example: If you want the 95th percentile (quantile), find the Z-score that corresponds to a cumulative probability of 0.95, which is approximately 1.645.
+  
+### Compute Z scores 
+
+Below, we demonstrates how to find Z-score for all Michigan counties' median income values. We will use the good-old `sample.csv` from Lab2. We will also use the `tidyverse` syntax to help with data cleaning. 
+
+```{r message=FALSE}
+sample <- read.csv('sample.csv')
+# compute z-score based on the formula 
+sample$income.z <- (sample$median_income - mean(sample$median_income)) / sd(sample$median_income)
+head(sample)
+```
+
+Now we have a new column of z_score for each county's household median income value! Let's see the z-score for Washtenaw County, which is where Ann Arbor is located. 
+
+```{r}
+sample[sample$county == 'Washtenaw County', ]
+```
+
+Here is the alternative operation in `tidyverse` syntax that returns the same results. 
+
+```{r message=FALSE, warning=FALSE}
+library(tidyverse)
+sample %>% filter(county == 'Washtenaw County')
+```
+
+Let's interpret the outcome for Washtenaw County (where Ann Arbor is located). The `income.z` indicates that its household median income (=84245) is 2.11 standard deviation away from mean of all counties' household median income. Let's map the histogram of `median_income` to see what it looks like. 
+
+We added a **blue** vertical line to represent the average of counties' household median income, and a **red** vertical line to represent the value of Washtenaw County.
+
+Make sure you drag the plot window to have enough space to show graphics (otherwise it may return an error saying figure margins too large).
+
+Note that, if you are plotting in base R, the main graph (e.g., histogram) and aesthetic adjustments (e.g., color, add labels) are separated and thus if you run the aesthetic adjustments multiple times, they will simply overwrite on top of existing aesthetics. To get a clean slate, run the chunk to generate the histogram again. 
+
+```{r}
+# set R to not use scientific notation (e.g., 5e+04) and returns actual values for the X-axis (e.g., 50000)
+options(scipen = 999)  
+
+# histogram in base R
+h <- hist(sample$median_income,
+          breaks = 20,                       # bins
+          col = "skyblue",                   # fill color
+          border = "black",                  # border color
+          xlab = "Population",               # x-axis label
+          ylab = "Frequency",                # y-axis label
+          main = "Histogram")                # title
+
+# get the Washtenaw county median household income 
+Washtenaw_median = sample[sample$county == 'Washtenaw County', ]$median_income
+
+# add vertical line for Washtenaw County median
+abline(v = Washtenaw_median, col = "red", lwd = 2)
+
+# add vertical line for overall mean
+abline(v = mean(sample$median_income), col = "blue", lwd = 2)
+
+# add labels above the lines 
+text(x = Washtenaw_median, y = max(h$counts), labels = "Ann Arbor", pos = 2, col = "black")
+text(x = mean(sample$median_income), y = max(h$counts), labels = "Mean", pos = 4, col = "black")
+```
+
+The distribution of `median_income` is close but not exactly standard normal distribution. While Z-score is most accurate for data under standard normal distribution, it is still a helpful measure to know how far a particular value is from the mean relative to the standard deviation. This can be useful for identifying outliers or comparing values within the same dataset.
+
+## Normal Distribution Functions in R
+
+In R, probability-related functions usually come in a group of four. For example, try running `?pnorm` in your console to bring up a help page. You will see that, instead of bringing up a page just for `pnorm()`, R will show you a page that explains four similar functions, including `dnorm()`, `pnorm()`, `qnorm()`, and `rnorm()`.
+
+These four functions are related with the normal distribution, hence the suffix **norm**. If the distribution you need is t-distribution, you can use `dt`, `pt`, `qt`, and `rt`. See the pattern?
+
+Among these functions: 
+
+* **`dnorm()`** computes the probability density function (PDF) at a given value in a normal distribution. 
+* **`pnorm()`** computes the cumulative distribution function (CDF) upon a given value in a normal distribution ( probability given quantile). 
+* **`qnorm()`** computes the quantile (inverse of CDF) for a given value in a normal distribution (quantile given probability)
+* **`rnorm()`** generates random number(s) from a normal distribution  
+
+For the demonstration, I will use a normal distribution, particularly the standard normal distribution (i.e., the normal distribution with the mean of 0 and the standard deviation of 1). We will skip `rnorm()` because it is already demonstrated above. 
+
+### Compute PDF
+
+```{r}
+dnorm(x = 1.96, mean = 0, sd = 1)
+```
+
+The density at x = 1.96 is approximately 0.05844. This value indicates the relative likelihood of observing a value near 1.96 in a standard normal distribution.
+
+### Compute CDF 
+
+```{r}
+pnorm(1.96, mean = 0, sd = 1, lower.tail = TRUE, log.p = FALSE)
+```
+
+The output means that approximately 97.5% of the data in a standard normal distribution lies below 1.96.
+
+You may notice that `pnrom()` has a few more arguments than `dnorm()` and what do they mean? Let's go back to the help page for `pnorm()` (type `?pnorm` in console). The help page shows states that:
+
+*pnorm(q, mean = 0, sd = 1, lower.tail = TRUE, log.p = FALSE)*
+
+Notice that mean, sd, lower.tail, and log.p are followed by an equal sign and some values. For example, mean = 0. Also notice that q is **not followed by anything**. This means that, when you are using `pnorm()` function, you do not have to supply arguments for mean (you can if you want to shift the mean of the distribution), because R will automatically supply the default value, which is 0. Similarly, the default value for sd is 1, and so on. **But q, which stands for quantile does not have the default value specified**. This means you must supply that value; otherwise the function will not run. So, if you do not intentionally change the `mean` and `sd` setting, `pnorm()` function will use the standard normal distribution (which by definition has the mean of 0 and the standard deviation of 1). 
+
+If you scroll further, the Arguments section explains that if `log.p` argument is set to `TRUE`, it means that probabilities will be logged (which we don't want, so set to `FALSE`). 
+
+The `lower.tail` argument is **very important**. If set to `TRUE`, it means that we are calculating cumulative probability **less than or equal to `x`** (`P[X <= x]`). If set to `FALSE`, it means that we are calculating cumulative probability **greater than `x` (`P[X > x]`)**. We set to `TRUE` and hence the interpretation above. 
+
+### Compute Quantiles 
+
+Quantile function is also the inverse CDF function. It determines the value below which a specified proportion of data falls. Let use the percentiles we computed above from the `pnorm()` to see if we get the same number back. 
+
+```{r}
+qnorm(0.9750021, mean = 0, sd = 1, lower.tail = TRUE, log.p = FALSE)
+```
+
+Yeah, we get 1.96 back! It means that the 97.5th percentile is approximately 1.96, meaning that 97.5% of the data lies below this value in a standard normal distribution.
+
+### Census Example
+
+Now, let's bring back the example with `median_income` from the `sample.csv` dataset. We know that the Z-score of Washtenaw county's median income is 2.11. We can use the `pnorm()` function to know the probability. You can also input a specific value and the mean and standard deviation of a normal distribution. The output is the same. 
+
+```{r}
+# you can input z-score and qnorm defaults to assume the mean is 0 and std is 1. 
+pnorm(2.11)
+# you can also input a specific value, and the mean and std of a normal distribution; 84245 is the median income for Washtenaw County
+pnorm(84245, mean = mean(sample$median_income), sd = sd(sample$median_income))
+```
+
+This probability indicates that the county's median income is higher than about 98.26% of all counties if we assume a normal distribution of median incomes. Washtenaw county is rich! 
+
+Note that the probability returned is slightly different between the first and second case; that is because we rounded up the z-score to two digits.  
+
+## Confidence Intervals 
+
+While Z-scores help us understand individual data points, we often want to make inferences about population parameters, such as the population mean, based on sample data. Confidence intervals provide a range of values that likely contain the population parameter, offering a way to express the uncertainty in our estimates. Confidence intervals also provide more information than a single point estimate by indicating the precision of the estimate. 
+
+Suppose we are using the ACS Michigan counties data as a sample dataset (remember, ACS is a stratified random sample dataset) to estimate the true average median income of counties across the United States. What is the confidence interval range? 
+
+The step-by-step calculation will be: 
+
+1. **Determine the Z-Score for the Desired Confidence Level**:
+   - For a 95% confidence interval, the critical Z-score is approximately 1.96.
+
+2. **Calculate the Standard Error (SE)**:
+   - \( SE = \frac{\sigma}{\sqrt{n}} \)
+
+3. **Calculate the Margin of Error (ME)**:
+   - \( ME = Z \times SE \)
+
+4. **Determine the Confidence Interval**:
+   - Lower bound: \( \bar{x} - ME \)
+   - Upper bound: \( \bar{x} + ME \)
+   
+The code below operates these steps
+
+```{r}
+critical_value <- 1.96 
+# bar{x}
+sample_mean <- mean(sample$median_income)
+# n 
+sample_size <- nrow(sample)
+# we don't know population standard deviation sigma, so we use sample standard deviation as a replacement
+sample_sd <- sd(sample$median_income)
+# compute SE
+standard_error <- sample_sd / sqrt(sample_size)
+# compute ME
+margin_of_error <- critical_value * standard_error
+# compute confidence interval 
+confidence_interval <- c(sample_mean - margin_of_error, sample_mean + margin_of_error)
+confidence_interval
+```
+
+Given the outcome, we are 95% confident that the true mean of the median incomes for all counties in Michigan lies between $59,402.15 and $64,004.94. Practically, if you were to take many random samples in each of 83 counties and compute the confidence interval for each sample, approximately 95% of those intervals would contain the true population mean.
+
+<span style="color:purple">[zhixuan's comment]: careful with what this CI is estimating. The text above says counties across the United States in one place and all counties in Michigan in another. Our data already has all 83 Michigan counties, so we know the Michigan mean exactly ($61,703.54) and don't need a CI for it. These 83 counties also aren't a random sample of US counties, so the CI doesn't really cover the US mean either. Think of this section as practice with the formula, where we pretend the 83 counties are a random sample from a bigger group. The last sentence above should also say this. If we took many random samples of counties and built a CI from each one, about 95% of those intervals would contain the true mean.</span>
+
+There are easier, non-manual ways to calculate confidence intervals and we will introduce them in future labs when we perform other tasks. 
+
+## (Optional) Graph Visualization with package `ggplot2` 
+
+`hist()` is a base R function to visualize variables. If you demand more visualization functions and detailed controls of graph elements, **package `ggplot2` is the state-of-the-art graph visualization package in R**. It can seamlessly integrate with `tidyverse` packages. `ggplot2` generates plots with layers of commands, connected by + sign. The first layer with ggplot() function specifies the input data and aesthetics that will be applied to the whole graph, such as which variables go to X and Y axis, whether the color, shape, and other aesthetics are applied by groups. The second layer often specifies what types of graph you want to represent the data. The additional layers specify other graph elements, such as X and Y axis labels.
+
+```{r}
+# install.packages('ggplot2')
+library(ggplot2)
+ggplot(data=sample, aes(x=population)) + 
+  geom_histogram(fill="skyblue", color="black", bins=20) + 
+  labs(x="Population", y="Frequency")+
+  ggtitle("Histrogram of Michigan Counties' Population")
+```
+
+This is how you can replicate the example output in the earlier part of the tutorial which compares Ann Arbor values and mean for median income.    
+
+```{r}
+library(ggplot2)
+# histogram 
+ggplot(data=sample, aes(x=median_income)) + 
+  geom_histogram(fill="skyblue", color="black", bins=20) + 
+  # median household income for the Washtenaw County 
+  geom_vline(xintercept = Washtenaw_median, color='red') + 
+  # average median household income for all counties 
+  geom_vline(xintercept = mean(sample$median_income), color='blue') + 
+  annotate("text", x = Washtenaw_median, y = 10, label = "Ann Arbor", color = "red", angle = 0, hjust = 1.2) +
+  annotate("text", x = mean(sample$median_income), y = 10, label = "Mean", color = "blue", angle = 0, hjust = -0.5) +
+  labs(x="Population", y="Frequency") + 
+  ggtitle("Histogram")
+```
+
+## (Optional) Box-plot with ggplot2 
+
+Drawing box-plot with `ggplot2` package requires a little processing to the `sample` data table because `ggplot2` only takes in one column for x variable and we need the x-axis to represent multiple variables. Thus, these variables need to be in one column. In another words, we need our current wide table to become a long table. 
+
+The following code replicate the box-plots above with base R syntax. 
+
+```{r}
+library(ggplot2)
+
+sample <- read.csv('sample.csv')
+
+# Single box-plot 
+ggplot(sample, aes(x = "", y = median_income)) +
+  geom_boxplot(fill = "skyblue", color = "black") +
+  labs(title = "Box-Plot of Michigan Counties' Median Incomes",
+       x = "Counties",
+       y = "Median Income") +
+  theme_minimal()
+
+# Box-plot by Groups 
+
+# Define a function that normalize a vector of data between 0 and 1
+normalize <- function(x) {
+  return ((x - min(x)) / (max(x) - min(x)))
+}
+
+# added a step to normalize three variables before converting them into a long table
+sample_long <- sample %>%
+  mutate(population = normalize(population), 
+         white_pct = normalize(white_pct),
+         median_income = normalize(median_income)) %>% 
+  pivot_longer(cols = c(population, white_pct, median_income), 
+               names_to = "variable", values_to = "value") 
+
+g <- ggplot(sample_long, aes(x = variable, y = value, fill=variable)) +
+  geom_boxplot() +
+  labs(title = "Normalized Box-Plots of Michigan Counties",
+       x = "Variable",
+       y = "Normalized Value",
+       # set legend title to empty string
+       fill = "") +
+  # change x variable tick labels 
+  scale_x_discrete(labels = c("median_income" = "median household income", 
+                              "white_pct" = "percent white population")) + 
+  # change fill variable legend labels 
+  scale_fill_discrete(labels = c("median_income" = "median household income", 
+                              "white_pct" = "percent white population")) + 
+  # change ggplot theme 
+  theme_minimal() 
+
+g
+```
+
+To export a `ggplot2()` graphic, you can use: 
+
+```{r eval=FALSE}
+ggsave('YOUR PATH/Image.png', g, units= c('in'), dpi=600)
+```
+
+## (Optional) Sampling from a Probability Distribution and Sampling Distribution
+
+A probability distribution describes how the values of a random variable are distributed. It shows what values a variable can take and how likely each value is. Sampling is the process of selecting a subset of individuals or observations from a larger set (the population). When we sample from a probability distribution, we are essentially drawing values that reflect the distribution's characteristics. 
+
+**If you generate enough samples from a probability distribution, the sampling distribution can approximate the population probability distribution.** We called the distribution of data sampled from a probability distribution the sampling distribution.
+
+<span style="color:purple">[zhixuan's comment]: small correction. What this section calls the "sampling distribution" is really the distribution of the sample, meaning the values we drew. A sampling distribution is something different. It is the distribution of a statistic, like the mean, across many repeated samples. For example, if we drew 1000 samples of 83 values and computed the mean of each one, the histogram of those 1000 means would be a sampling distribution. The histogram below shows the 1000 drawn values themselves, so "sample distribution" is the better name. The same goes for the section title, the plot title below, and the mention of "Sampling Distribution" near the top of this handout.</span>
+
+These sampling functions are also really helpful at coming up with test (simulated) dataset if you want to work on data processing without an actual dataset. 
+
+It is important to know that there is a certain level of randomness when sampling from a probability distribution. If you want your code to generate the same results every time, you need to `set.seed()`. You can put any number in the `set.seed()` function; this will ensure the same set of random numbers is generated every time. 
+
+```{r}
+set.seed(123)
+
+sample_test <- data.frame(
+  # generate a sequence of number 
+  GEOID = 1:83,
+  # generate county names as County 1, County 2, ...
+  county = paste("County", 1:83),
+  # repeat "Michigan" 83 times 
+  state = rep("Michigan", 83),
+  # sample() takes 83 numbers from a sequence of integers from 10000 to 50000 without replacement 
+  population = sample(10000:50000, 83),
+  # sample 83 random values from a uniform distribution between range 50 and 100
+  white_pct = runif(83, 50, 100),
+  # sample 83 random values from a normal distribution with a mean = 60000 and sd = 10000
+  median_income = rnorm(83, mean = 60000, sd = 10000)
+)
+
+head(sample_test)
+```
+
+We can see the sampling distribution by mapping the density curve (i.e., probability density function) in the histogram. Notice that different from the histogram from Lab3, the Y-axis is converted density (range from 0 to 1) rather than the count. This is to ensure that the area under the histogram sums to 1. 
+
+```{r warning=FALSE}
+library(ggplot2)
+
+# create 1000 samples from a standard normal distribution 
+test <- data.frame(values=rnorm(1000, mean=0, sd=1))
+
+# plot the density function 
+ggplot(data=test, aes(x=values, y=..density..)) + 
+  geom_histogram(fill="skyblue", color="black", bins=20) + 
+  labs(x="Samples", y="Density")+
+  ggtitle("Sampling Distribution")+
+  geom_density()
+```
+
+We can see that the sampling distribution does resemble the standard normal distribution, which is where the samples come from! 
+
+In reality, when we don't know always know the probability distribution of a variable (e.g., how often do people commute to city center every week?), we can collect some samples (e.g., survey 100 people), and use the method above to get a sense of what the population probability distribution may look like. 
+
+## Practice Questions
+
+### Q1 
+
+Aim: practice working with the normal distribution in R, specifically by calculating approximate probabilities (e.g. $\text{P}(X \approx 28)$), cumulative probabilities $\text{P}(X \geq 28)$, and quantiles.
+
+The commute time for residents in Ann Arbor is normally distributed with mean $\mu = 20$ and standard deviation $\sigma = 10$. Please use R code to answer the following questions [Hint: use the right `dnorm()`, `pnorm()`, or `qnorm()` function and arguments]
+
+- What is the probability that someone commutes 28 mins or more? Answer: 0.2118554
+- What is the probability that someone commutes around 20 mins? Answer: 0.03989423
+- What is the number of minutes that 90% of population commutes in Ann Arbor? Answer: 32.81552
+
+### Q2
+
+Aim: practice calculating and interpreting standard normal $z$-scores.
+
+Create a new column that stores Z-scores for `population` variable in the `sample.csv` dataset. Which county has the highest Z-score? What does it mean to have the highest Z-score?
+
+```{r}
+# starter code 
+sample <- read.csv('sample.csv')
+```
+
+### Q3
+
+Aim: practice data cleaning through outlier removal and normalization as well as data visualization using boxplots.
+
+Use the data table created in Q2, **filter out / remove** counties whose population Z-scores are greater than 2 or less than -2 (i.e., remove outliers), and then plot the box-plot for `median_income`, `population`, and `white_pct` variables again. Please normalize all three variables so they can be compared. How is the graphic different and why is that the case? (Hint: You should see a bigger box in the middle for population variable). 
+
+&nbsp;
+&nbsp;
