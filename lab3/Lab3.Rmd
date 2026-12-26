@@ -1,0 +1,350 @@
+---
+title: "Lab3: U.S Census continued; Descriptive Data"
+output: html_document
+editor_options: 
+  chunk_output_type: console
+---
+
+**Xiaofan Liang** 
+**July 6th, 2025**
+
+**and Zhixuan Qi**
+**Updated on Dec 26th, 2026**
+
+## Learning Objectives
+By the end of this practical lab you will be able to:
+
+* Process raw U.S. Census data
+* Data manipulation by groups through `group_by()` and `summarise()`
+* Calculate mean, median, and standard deviation
+* Create a new character / categorical column based on a numeric / continuous column
+* (Optional) Download U.S. Census data through API 
+
+**CHEATSHEETS!** You are encouraged to download RStudio Cheatsheets. You can find them on RStudio website [here](https://posit.co/resources/cheatsheets/?type=posit-cheatsheets/), or a comprehensive list (more than what has been listed) [here](https://github.com/rstudio/cheatsheets/). For example, here you can find [base R syntax](https://rstudio.github.io/cheatsheets/base-r.pdf), [dplyr](https://rstudio.github.io/cheatsheets/data-transformation.pdf) (which contains most of the functions for data wrangling in tidyverse), and [ggplot2](https://rstudio.github.io/cheatsheets/data-visualization.pdf).  
+
+New functions are summarized below: 
+
+Functions          [Package If Any] Tasks   
+--------           --------------
+`gsub()`             Replaces all matches of a pattern in a string with a specified replacement; could be applied to a vector 
+`summary()`        Returns central tendency statistics for the provided R object
+`mean()`           Returns mean of a vector
+`median()`         Returns median of a vector
+`var()`            Returns variance of a vector
+`sd()`             Returns standard deviation of a vector
+`range()`          Returns the minimum and maximum value of the range of a vector 
+`hist()`           Generates a histogram of the data in the given vector
+`sum()`            Returns the sum of all elements 
+`quantile()`       Returns quantile values corresponding to the given probabilities.
+`case_when()`      [tidyverse] Allows a generalized, multiple if-else statement
+`group_by()`       [tidyverse] Allows the following operation to be performed by group. Use `ungroup()` to remove grouping. 
+`summarise()`      [tidyverse] Creates a new data frame that has the group variable and the outputs of operations by group.
+`str_remove_all()` [tidyverse] For any strings, remove matched characters and replace it with a pattern
+`separate()`       [tidyverse] Separates a character column into multiple columns through a defined separator 
+`pivot_wider()`    [tidyverse] Transforms a long table into a wide table. The inverse transformation uses `pivot_longer()`
+--------        --------------
+
+## Process raw download data from U.S. Census 
+
+In Lab 2, we learned to manipulate census data from the `sample.csv`. `sample.csv` was processed from data downloaded from API (which is the most convenient approach if you know API), but this section will show you how to process Census data if you download them manually. We call the manually downloaded data the raw Census data. **You will be asked to download (manual or through API), process, and analyze U.S. Census data in your census analysis assignment**. 
+
+A quick reminder of how we manually downloaded data from U.S. Census Explorer. 
+
+* We searched for the corresponding table number (e.g., B01003), 
+* select `2022: ACS 5-Year Estimates Detailed Table`, 
+* set `Geos` to `all counties within Michigan`, 
+* go to `More Tools`, `Transpose` the table, 
+* and deselect `Margin of Error` and other irrelevant columns. 
+
+After processing the raw dataset, we will analyze descriptive statistics of this dataset. There is an optional section at the end of this lab to show how to download U.S. Census data through API.
+
+```{r}
+# set environment path 
+# setwd("/Users/xfliang/University of Michigan Dropbox/Xiaofan Liang/UM_Teaching/URP506_F25/Lab/Lab3/")
+# import raw Census data download 
+# B01003 is the table for total population 
+pop <- read.csv('ACSDT5Y2022.B01003.csv')
+# B01003 is the table for race
+white_pop <- read.csv('ACSDT5Y2022.B02001.csv')
+# B01003 is the table for median household income 
+median_income <- read.csv('ACSDT5Y2022.B19013.csv')
+# three files have the same data structure, so we only look at one. 
+head(pop)
+colnames(pop)
+```
+
+You probably noticed that the dataset an annoying "two-row" structure where the county name is on one row, and the estimate value is on the next. This is not ideal and we want these two values to be on the same row for easy filtering. 
+
+Our strategy is to create a new dataframe that extracts all county names and estimated values into two new columns that can be aligned. 
+
+To do that, we will have to first confirm how "Estimate" and empty cells are represented in the dataset. 
+
+```{r}
+# Extract the first value in Total column of dataset pop 
+pop$Total[1]
+# Extract the second value in Total column of dataset pop 
+pop$Label..Grouping.[2]
+```
+
+So empty cell is an empty string, while "Estimate" has have many white space in front of the text values. This is important because if we need to filter these values out, we need to match the exact patterns. 
+
+Next, we create two vectors of cleaned values for county name and the estimate (which is total population in this case). Notice that we are filtering a vector rather than a data frame below; conditions in the [ ] returns a set of TRUE / FALSE values which are then matched to the index of the vectors for filtering. 
+
+```{r}
+# Identify county names that are not equal to "    Estimate"; 
+# Instead of copy and pasting in this value, we can use `pop$Label..Grouping.[2]` to be sure that we capture the exact pattern. 
+cleaned_county <- pop$Label..Grouping.[pop$Label..Grouping. != pop$Label..Grouping.[2]]
+
+# Identify estimate values that are not equal to '';
+cleaned_pop <- pop$Total[pop$Total != '']
+
+# see the outputs 
+cleaned_county
+cleaned_pop
+```
+
+You can see that numbers are represented as characters in `cleaned_pop` because the number is separated by comma for readability. This is not good because we cannot compute summary statistics on strings. Before we convert them into numeric, we need to first remove the comma in each character. We can use `gsub` to replace `","` with `""` in a vector. This is what it looks like after `gsub`: 
+
+```{r}
+cleaned_pop <- gsub(",", "", cleaned_pop)
+cleaned_pop
+cleaned_pop <- as.numeric(cleaned_pop)
+cleaned_pop
+```
+
+We then repeat the same process for white population and median household income. The column names of the original `median_income` and `white_pop` data tables are quite long. We rename them to simplify the code. 
+
+```{r}
+# rename the column to Name (county name) and Estimate (white population or median income)
+colnames(white_pop) <- c('Name', 'Estimate')
+colnames(median_income) <- c('Name', 'Estimate')
+# cleaned estimate values; notice that we chain the functions together to shorten the code
+cleaned_income <- as.numeric(gsub(",", "", median_income$Estimate[median_income$Estimate != '']))
+cleaned_white <- as.numeric(gsub(",", "", white_pop$Estimate[white_pop$Estimate != '']))
+```
+
+Great! Before making a new dataframe with these cleaned values, check if all vectors have the same length. They should all have 83 values in the Environment window. 
+
+```{r}
+# create a new data table with the cleaned values 
+sample <- data.frame(county = cleaned_county, 
+                     pop = cleaned_pop, 
+                     white_pop = cleaned_white, 
+                     median_income = cleaned_income)
+
+# create a column called white_pct to find percentage of white population 
+sample$white_pct = sample$white_pop/sample$pop
+
+# check out the first six lines of the final table 
+head(sample)
+```
+
+### Equivalent Tidyverse Syntax 
+
+When we go further into data wrangling, base R functions are not enough. We will start to use Tidyverse syntax which gives more intuitive and powerful functions. Make sure you have installed the `tidyverse` package before loading it into the library. 
+
+The main advantage of using `tidyverse` is to change the data table "in place", rather than creating separate vectors and recombine into a new data table. Thus, the processing steps are a little different. 
+
+If you want to see what the output for each step looks like, you can simply comment out the `%>%` sign at the end of the row by adding `#` in front of the `%>%` sign. This will stop the processing pipeline and only return the results before `%>%`, without having to delete all the codes after the `%>%` sign. 
+
+```{r message=F}
+# install.packages('tidyverse')
+library(tidyverse)
+
+pop <- read.csv('ACSDT5Y2022.B01003.csv')
+white_pop <- read.csv('ACSDT5Y2022.B02001.csv')
+median_income <- read.csv('ACSDT5Y2022.B19013.csv')
+
+sample <- pop %>% 
+  # add white_pop table as side-by-side columns 
+  bind_cols(white_pop) %>% 
+  # add median_income table as side-by-side columns 
+  bind_cols(median_income) %>% 
+  # select columns by index 
+  select(c(1,2,4,6)) %>%
+  # rename column names for easier processing
+  rename(county = Label..Grouping....1, 
+         pop = Total, 
+         white_pop = Total...White.alone, 
+         median_income = Median.household.income.in.the.past.12.months..in.2022.inflation.adjusted.dollars.) %>% 
+  # this shifts the value in county column downward by one 
+  mutate(county = lag(county)) %>% 
+  # remove rows where pop column is an empty string (which is also where white_pct and median_income have empty strings)
+  filter(pop != "") %>% 
+  # modify pop, white_pop, and median_income columns in place, by first removing all the commas in the column values, and then convert them into numeric. 
+  mutate(pop=as.numeric(str_remove_all(pop, ",")), 
+         white_pop=as.numeric(str_remove_all(white_pop, ",")), 
+         median_income=as.numeric(str_remove_all(median_income, ","))) %>% 
+  # create a new column white_pct which computes the percentage of white population 
+  mutate(white_pct = white_pop/pop) 
+
+head(sample)
+```
+
+Please note that I am able to combine three tables by columns because I know all three Census tables have the county names and values in the same order. This is not always the case, especially if you data come from multiple sources. We will cover a more advanced method, called **Table Join**, in future labs, so that you can match records by a unique column. 
+
+## Compute Summary Statistics 
+
+### Mean, Median, Variance, Standard Deviation, Range, Quantiles
+
+We can apply base R functions `mean()`, `median()`, `var()`, `sd()`, `range()`, `quantiles()`, to any vectors (i.e., a column of values in a data table) but not to the data table itself. Here is an example computing these statistics on Michigan counties' total population: 
+
+```{r}
+# mean 
+mean(sample$pop)
+# median 
+median(sample$pop)
+# standard deviation 
+sd(sample$pop)
+# variance; notice that it is the square of standard deviation 
+var(sample$pop)
+# this returns the minimum and maximum 
+range(sample$pop)
+# quantile function defaults to return the population values at 0%, 25%, 50%, 75%, and 100% 
+quantile(sample$pop)
+# you can also apply the `summary` function to a table or a vector; which will give you a bunch of summary statistics at once. 
+summary(sample)
+```
+
+Given the mean and median values above, we can conclude that the average county population in Michigan is 121180, while the median is a lot lower (=37314). This big difference between mean and median tells us that the population distribution is probably very skewed, with few counties with high population count and many with low population count. This observation is also validated by a large standard deviation. 
+
+We did not compute mode here because most population estimate numbers only appear once. The function is `mode()` if needed.
+
+<span style="color:purple">[zhixuan's comment]: two small corrections. The median above is 37414, not 37314 (check the `median()` output). Also, `mode()` in R doesn't give the most common value. It tells us what type of data an object holds, so `mode(sample$pop)` returns "numeric". Base R has no function for the most common value. One way to get it is `names(which.max(table(sample$pop)))`.</span>
+
+### Group by and Summarize for Summary Statistics
+
+#### Compute Mean, Median, and Standard Deviation by Groups 
+
+Very often, planners want to compute descriptive statistics for groups, such as comparing the average population for low-income counties versus high-income counties. The `dplyr` package in the `tidyverse` series has `group_by()` and `summarise()` function that allows you to compute multiple statistics by groups. You can use base R functions with `tidyverse` functions. 
+
+For demonstration purpose, let's first create a categorical column with `"low-income"`, `"middle-income"`, `"high-income"` values based on the `median_income` column, which chunk all the counties into three categories using the `quantile()` function. If a county's median income is between 0% and 33% percentiles, then it is considered as `"low-income"`; if between 33% to 66%, then `"middle-income"`; if between 66% to 100%, then `"high-income"`. 
+
+We named the dataframe with the income group column as `sample2` to separate from our original dataset. 
+
+```{r}
+# install.packages('tidyverse')
+library(tidyverse)
+
+# store the values at 0, 33%, 66%, and 100% percentile
+breaks <- quantile(sample$median_income, probs=c(0, 0.333, 0.666, 1))
+breaks 
+# create sample2; create a income_group column based on the following rule; the `case_when` function below is saying if median_income fit a certain condition left to "~", assign a value right to "~"
+sample2 <- sample %>% 
+  mutate(income_group = case_when(
+    median_income >= breaks[1] & median_income < breaks[2] ~ 'low-income',
+    median_income >= breaks[2] & median_income < breaks[3] ~ 'middle-income',
+    median_income >= breaks[3] & median_income <= breaks[4] ~ 'high-income'
+  ))
+# see what the output is like 
+head(sample2)
+```
+
+Yay! Now let's get the mean, median, and standard deviation values of county population for each income groups. 
+
+```{r}
+# for each unique value in `income_group`, compute population mean and median; na.rm helps skip NA in the columns if any. If there is NA in the column and this argument is not applied, mean() will return NA. 
+sample2 %>% group_by(income_group) %>% 
+  summarise(pop_mean = mean(pop, na.rm=T),
+            pop_median = median(pop, na.rm=T),
+            pop_sd = sd(pop, na.rm=T))
+```
+
+Let's interpret the outcome a little bit. We can see that, overall, high income counties are more likely to have higher average population. The standard deviation is quite low for low-income counties, which means that the range of difference is not big for these counties. However, for middle income counties, the variance is quite high with a large standard deviation. This tells us that using mean values may not represent the distribution of population estimates among middle income counties. 
+
+#### Compute Frequency by Groups 
+
+The following code allows you to count the number of counties in each income group. Not surprisingly, the counts between three groups are similar, because we used the quantile method to break up counties in three equal number groups. 
+
+```{r}
+sample2 %>% group_by(income_group) %>% 
+  # n() is the function used to compute number of rows in a group 
+  summarise(n=n())
+```
+
+You can also compute frequency through condition(s) with other columns. The following code count how many counties have population more than 50000 people in each income group. 
+
+```{r}
+sample2 %>% group_by(income_group) %>% 
+  # pop > 50000 will return a set of TRUE/FALSE, and TRUE can be computed as numeric 1. 
+  summarise(n=sum(pop > 50000))
+```
+
+## (Optional) Download U.S. Census data through API 
+
+If you are an advanced student, you are welcome to try downloading U.S. Census data through API. The advantages of using API to download U.S. Census data include: 
+
+- **Replicable Process**: After a year, you will probably forget what filters you used in U.S. Census Explorer to download the data you used. Downloading data through API gives you clear traces of what data you downloaded and how your processed them. 
+
+- **Multiple Tables**: You can download multiple tables (i.e., multiple variables for each geographic unit) at once in R, but only one table (i.e., one variable) through the U.S. Census Explorer. The `sample.csv` dataset you used includes data from three census tables (population, race, income). 
+
+- **Clean Format**: Do you remember how many steps we need to take to clean the data manually downloaded from U.S. Census Explorer? Worry no more. Data returned by the API are in a much cleaner format. 
+
+The following code used `tidyverse` syntax and `tidycensus` R package to download and process the `sample.csv` file you have used in this lab. 
+
+- Step 1: Request a Census API Key [HERE](https://api.census.gov/data/key_signup.html); It may take a few days for the key to arrive in your email. 
+
+- Step 2: Find out [the corresponding tables](https://www.census.gov/programs-surveys/acs/data/data-tables.html) for the census variables of interest. For instance, variables start with "B" are from ACS Detailed Tables. You can search the name of the tables in the [explorer](https://data.census.gov/) (e.g., B01003) and find the row index that represents the variable of interest (e.g., B01003_001 represents the first row in the table). 
+
+- Step 3: Process the data to desirable formats. 
+
+```{r eval=F}
+# make sure to install these packages first
+library(tidycensus)
+library(tidyverse)
+
+# copy and paste your API Key string below
+census_api_key("[x]", install=TRUE, overwrite=TRUE)
+
+# see all variables available in acs 5-year estimates in 2022
+v22 <- load_variables(2022, "acs5", cache = TRUE)
+# tried to search total population in the pop up table search bar. How would you determine which variable to use for total population? 
+View(v22)
+
+# get_acs is a function from tidycensus R package that downloads data from American Community Survey. 
+MI <- get_acs(geography = "county", 
+              # find the corresponding table (e.g., B01003) and variable index
+              variables = c(population = "B01003_001", 
+                            white_pop = "B02001_002", 
+                            median_income = "B19013_001"), 
+              state = "MI", 
+              year = 2022)
+
+
+sample <- MI %>% 
+  # moe is margin of error, which is not needed and thus removed 
+  select(-c(moe)) %>% 
+  #pivot_wider converts a long table to a wide table
+  pivot_wider(names_from = variable, values_from = estimate) %>% 
+  #change the absolute count of white population to the percentage of white population 
+  mutate(white_pop = round(white_pop/population, 2)) %>% 
+  #rename white_pop to white_pct
+  rename(white_pct = white_pop) %>% 
+  #separate the NAME column by comma and a space into two columns, county and state 
+  separate(NAME, into=c('county', 'state'), sep=', ')
+
+write.csv(sample, 'sample_from_census.csv', row.names = F)
+```
+
+## Practice Questions
+
+### Q1 
+Aim: practice calculating basic descriptive statistics (e.g., `mean`, `median`, and `sd`) from a data frame and interpreting the results. 
+
+Use the `sample2` dataframe defined in the lab code and compute the mean, median, and standard deviation of the `white_pct` column in the `sample2` data frame [Hint: mean should be 0.88]. Make sure you run all the lab code above that creates the `sample2` data frame. Does the mean and median different from each other? What does it tell you about the percent white population of Michigan counties? 
+
+
+### Q2
+Aim: practice computing summary statistics for groupd variables.
+
+Use the `sample2` dataframe defined in the lab code and compute the mean of percent white for counties **in each income group**. Which income group has the lowest percent white population? [Hint: middle-income group] 
+
+### Q3
+Aim: practice reading and understanding R function documentation in order to solve new problems.
+
+Search or pull up the documentation for `quantile()` function. How many arguments do the function have? What does it mean to have values left and right to the "="? How do you know what is returned? What do you need to do if you are to find quantile values for probabilities 0, 0.1, and 0.2? For instance, if you compute the quantile values for `sample2$white_pct` column values with probabilities 0, 0.1, and 0.2, it should return 0.510 0.734 0.824.
+
+<span style="color:purple">[zhixuan's comment]: small correction. With the `sample2` we built in this lab, you should get 0.508, 0.736, and 0.825. The numbers above come from the rounded `white_pct` in Lab 2's `sample.csv`. In this lab we computed `white_pct` ourselves without rounding, so the values are a little different.</span>
+
+&nbsp;
+&nbsp;

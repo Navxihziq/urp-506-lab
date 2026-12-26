@@ -1,0 +1,468 @@
+---
+title: "Lab2: U.S Census and Data Manipulation"
+output: html_document
+---
+
+**Xiaofan Liang** 
+**July 5th, 2025**
+
+**and Zhixuan Qi**
+**Updated on Dec 26th, 2026**
+
+## Learning Objectives
+By the end of this practical lab you will be able to:
+
+* Set environment through `setwd()`
+* Read and export css data through `read.csv()` and `write.csv()`
+* Data manipulation in base R syntax
+* [OPTIONAL] Table data manipulation with tidyverse R packages (especially through `dplyr` package). Read more about packages in tidyverse [here](https://tidyverse.tidyverse.org/). Tidyverse is the state-of-the-art for Data Science in R. It is highly recommended to learn tidyverse syntax if you are going to use R in the future. We will also use the `tidyverse` syntax in some labs. 
+
+**CHEATSHEETS!** You are encouraged to download RStudio Cheatsheets. You can find them on RStudio website [here](https://posit.co/resources/cheatsheets/?type=posit-cheatsheets/), or a comprehensive list (more than what has been listed) [here](https://github.com/rstudio/cheatsheets/). For example, here you can find [base R syntax](https://rstudio.github.io/cheatsheets/base-r.pdf), [dplyr](https://rstudio.github.io/cheatsheets/data-transformation.pdf) (which contains most of the functions for data wrangling in tidyverse), and [ggplot2](https://rstudio.github.io/cheatsheets/data-visualization.pdf).  
+
+New functions are summarized below: 
+
+Functions       [Package If Any] Tasks   
+--------        --------------
+`getwd()`       Print the current working directory           
+`setwd()`       Set the working directory to the specified path
+`data.frame()`  Create a data frame
+`read.csv()`    Read in files with '.csv' extensions
+`write.csv()`   Export files with '.csv' extensions
+`head()`        Return the first few elements or rows (usually 6)
+`data.frame()`  Create a data.frame object           
+`colnames()`    Retrieve or set the column names of a matrix-like object (such as data frames)
+`nrow()`        Return number of rows in a data frame 
+`ncol()`        Return number of columns in a data frame 
+`round()`       Round up number(s) to certain digits 
+`is.na()`       Identify which elements are missing (i.e., NA or NaN)
+`filter()`      [tidyverse] Filter rows under a given condition 
+`slice()`       [tidyverse] Subset rows using their positions 
+`mutate()`      [tidyverse] Create, modify, and delete columns 
+`select()`      [tidyverse] Keep or drop columns using their names and types
+`relocate()`    [tidyverse] Change column order 
+`rename()`      [tidyverse] Rename columns
+`drop_na()`     [tidyverse] (from tidyr package) Remove NA values
+`bind_rows()`   [tidyverse] Bind multiple data frames by row
+`bind_cols()`   [tidyverse] Bind multiple data frames by column
+--------        --------------
+
+## Setting environment 
+
+Before saving any R files and starting R analysis, it is useful to see where your working directory has been set. This is the default location where R looks for files to read in or write out (will review in the next lab). You can check your current working directory using the `getwd()` function:
+
+```{r eval=FALSE}
+getwd()
+```
+
+You can also set this by entering a directory location using the `setwd()` function. Below is an example of my path. **Try replacing my path with your path to the Lab 2 folder you downloaded**. 
+
+```{r eval=FALSE}
+setwd("/Users/xfliang/University of Michigan Dropbox/Xiaofan Liang/UM_Teaching/URP506_F25/Lab/Lab2/")
+```
+
+Now run the following line again and you should see that the path has changed. 
+```{r eval=FALSE}
+getwd()
+```
+
+When you save your R file, the suggested path should be what you set in `setwd()`. It is recommended to have your data and R file saved in the same lab folder for this class. 
+
+## Read and export data 
+
+Now we want to read the sample data in the Lab2 folder. You can use `read.csv()` function and input the path to the data. You can either input a relative path (relative to your R environment set through `setwd()`) or an absolute path. The output, `data` variable is a data frame, which looks like a matrix or Excel table.  
+
+```{r eval=FALSE}
+# read the data from a path relative to your environment path 
+data <- read.csv('sample.csv')
+
+# alternatively, you can also read data from the absolute path like below
+# data <- read.csv('/Users/xfliang/University of Michigan Dropbox/Xiaofan Liang/UM_Teaching/URP506_F25/Lab/Lab2/sample.csv')
+
+# print the first 
+head(data)
+```
+
+```{r}
+data <- read.csv('sample.csv')
+```
+
+```{r}
+data[1:10,]
+```
+```{r}
+data_sub <- data[1:10,]
+```
+
+```{r}
+data_sub[data_sub$median_income > 60000,]
+```
+
+```{r}
+data_sub <- data_sub[data_sub$median_income > 60000,]
+```
+
+
+To export data, use `write.csv()` and the data will be saved in the path specified. This function will put in a column of row number as the default. To save the data without the row indices, use `row.names=F` argument to remove that column. 
+
+```{r eval=FALSE}
+write.csv(data, 'sample.csv', row.names = F)
+```
+
+You can also import and export other forms of non-spatial and spatial data, such as Excel (.xlsx). [Read this page](https://www.tidyverse.org/packages/#import) to find out what packages can help you with other data formats. 
+
+## Data manipulation in base R syntax
+
+It is important to know how to manipulate data in base R syntax; Tidyverse packages are great, but not all the packages are compatible with tidyverse syntax. You should be able to do things from "ground-zero" (with no packages).
+
+We will use the `sample.csv` stored in the `data` variable for demonstration. These are some functions that will help you explore attributes of a table. 
+
+You can also explore the data by clicking on `data` variable in the R Studio environment once you have imported the data. It will pop a table view and allow you to scroll through and search like an Excel table. 
+
+### Data frame attributes 
+
+```{r}
+# import data
+data <- read.csv('sample.csv')
+
+# produce a quick overview of the data type and summary statistics of numeric values
+summary(data)
+
+# Another way to see a summary of the data frame 
+str(data)
+
+# retrieve column names
+colnames(data)
+
+# retrieve row names 
+rownames(data)
+
+# return the number of rows 
+nrow(data)
+
+# return the number of columns 
+ncol(data)
+```
+
+### Convert data types 
+
+Based on the `str(data)` output above, we get that: 
+
+- `GEOID` is an integer column in R and a continuous variable (in Statistics). This is a unique ID number used to refer to a census geography (i.e., county in this case) and can be helpful for joining tables. However, this column can also be represented as characters (nominal/ordinal variables) because we are not trying to compute these numbers. In fact, the best practice is to store GEOID as strings/characters because some states have GEOID started with 0 (e.g., state code starts with 01 for Alabama) and that 0 could be missed in import or export process as 01 will be interpreted as 1. 
+
+- `county` and `state` are called characters in R (or strings in Python), which correspond to nominal variables in Statistics. 
+
+- `population` and `median_income` are integers and `white_pct` is numeric (numbers with decimals) in R. All three are continuous variables in Statistics. 
+
+While our `sample.csv` is perfectly fine with its current data types, we show how to change data types in the section below. 
+
+#### Convert between integer/numeric and characters 
+```{r}
+# subset the first ten rows of the dataset 
+data_sub <- data[1:10,]
+
+# convert GEOID to characters (nominal)
+as.character(data_sub$GEOID) 
+
+# convert GEOID to numeric (continuous)
+as.numeric(data_sub$GEOID) 
+
+# however, if you covert white_pct to integer, it will round up the numeric digits to the closest integers
+as.integer(data_sub$white_pct)
+```
+
+<span style="color:purple">[zhixuan's comment]: small correction. `as.integer()` doesn't round. It just drops everything after the decimal point, so all ten `white_pct` values above (0.73 to 0.95) become 0. If we want rounding, we use `round()`, which turns them all into 1 here.</span>
+
+#### Convert between characters (nominal variable) and factors (ordinal variable)
+
+If you sort characters, they will follow the alphabetical order. If want to assign a particular order to characters, you need to convert them into factors, a particular data type in R. This is particularly useful when you need to plot categorical variables on X-axis (e.g., county names) and want them to be arranged in a particular order. For instance, the following code shows how to assign a particular order to the `county` column, and sort the data based on the order of `county` column. 
+
+```{r}
+data_sub
+# assign county column value with new, ordered factors of county names (ascending order)
+data_sub$county <- factor(data_sub$county, levels=c("Baraga County", "Alger County","Benzie County","Allegan County","Alpena County", "Antrim County", "Arenac County", "Barry County", "Alcona County", "Bay County"))
+# now if you print the county column, you can see the data type has changed to factors with 10 levels 
+data_sub$county
+# reorder the data frame based on the ascending order in the county column; this syntax will be explained in the subset section below. 
+data_sub[order(data_sub$county, decreasing=FALSE),]
+# convert factors back to characters (nominal)
+data_sub$county <- as.character(data_sub$county)
+# data_sub is back to alphabetical order 
+data_sub[order(data_sub$county, decreasing=FALSE),]
+```
+
+### Rename 
+You can rename column names using `colnames()` like below: 
+```{r}
+# subset the first ten rows of the dataset 
+data_sub <- data[1:10,]
+# rename median_income to household_medincome
+colnames(data) <- c('GEOID', 'county', 'state', 'population', 'white_pct', 'household_medincome')
+# show the first six row of data 
+head(data)
+
+# target a specific column to rename; rename household_medincome back to median_income
+colnames(data)[6] <- c('median_income') 
+# show the first six row of data 
+head(data)
+```
+
+### Subset, Filter, and Remove NAs
+
+Similarly to `head()`, you can create a subset of the data. **This is particularly helpful when you want to test your code or operation on a smaller set of data so you can see the effect of the outputs (e.g., six rows rather than 10K rows) in the console.** 
+
+To subset a data frame in base R, you need to input the indices of the rows or columns that you want to subset in the following format `data[row_indices, column_indices]`. **If the indices are left as blank, then all indices are selected**. 
+
+We will use `data_sub` for the rest of the lab as it is easier to print and see in the console (rather than printing all 85 rows of data in `sample.csv`). 
+
+```{r}
+# subset the first 10 rows of data. 1:10 generates a sequence of number from 1 to 10
+data[1:10,]
+
+# subset the first 3 columns of data. 
+data[,1:3]
+
+# subset the first 10 rows and first 3 columns of data. 
+# this is another way to achieve the same outcome
+# data[1:10,c(1,2,3)]
+data[1:10,1:3]
+
+# MUST RUN: let's save the first 10 rows as a subset data set for the rest of the lab
+# this line resets data_sub
+data_sub <- data[1:10,]
+```
+
+Filtering data is essentially subsetting data that meet a certain condition. Thus, the syntax for subsetting and filtering is quite similar. Let's say we want to **filter** (or subset) counties with population above 10,000 in `data_sub`. 
+
+The first line below returns a vector of TRUE and FALSE for values in `data_sub$population` based on whether they are greater than 15,000. The second line inputs such vector of TRUE and FALSE before the comma, which represents row indices to subset. Thus the second line returns rows where the row indices are TRUE, hence filtering rows with population greater than 15,000!  
+
+```{r}
+data_sub$population > 15000
+data_sub[data_sub$population > 15000,]
+```
+
+There are not any `NA` values in this census dataset, but `NAs` are quite common in messier, real-world datasets. `NA` represents Not Available, which means there is no value in a cell. It is recommended to code missing data as NA rather than empty strings (e.g., "") because a lot of functions have built-in arguments that will ignore `NA` when doing calculations. For example, the first line of code below will not return the maximum value, but if we set `na.rm=T`, then the `max()` function will return correctly. 
+
+```{r}
+max(c(1,2,NA))
+max(c(1,2,NA), na.rm=T)
+```
+
+You may want to remove rows with NA because this entry (row) has insufficient data. To remove rows with NA in any columns, you can use the following syntax. Note that the output did not change for either line, because there are no `NA` in this census dataset. 
+
+For the first line of code, the syntax `!` negates a statement. Thus, `!is.na(data_sub$population)` returns a conditional vector of TRUE or FALSE for population values that are NOT `NA`. The rest is similar to the subset syntax. 
+
+```{r}
+# filter data_sub to return rows where population is not NA
+data_sub[!is.na(data_sub$population),]
+# remove rows where any columns have NAs
+na.omit(data_sub)
+```
+
+### Retrieve, Create, or Modify Columns 
+
+These are many different ways to retrieve values under a column:
+```{r eval=FALSE}
+#retrieve column values by column name 
+data_sub$county
+#retrieve column value by column name in characters
+data_sub[['county']]
+#retrieve column value by column index
+data_sub[,2]
+#retrieve column value by column index
+data_sub[[2]]
+```
+
+You can also create or modify a column. To do that, you need to first retrieve values under a column using syntax above, and then assign new values. Note that to add a column to the data frame, the number of added cells needs to match the number of rows. 
+
+```{r}
+# create a new column; make sure that the length of input vector is equal to the number of rows in data_sub (=10) 
+data_sub$test <- c(1,2,3,4,5,6,7,8,9,10)
+
+# modify an existing column; round up median_income to 100 instead of 1. For example, 50295 becomes 50300. 
+data_sub$median_income <- round(data_sub$median_income, -2)
+```
+
+The syntax for modifying a cell in the data frame follows the same logic. You need to first retrieve the value and then assign a new one.
+
+```{r}
+# modify the value at the first row and six column
+data_sub[1,6] <- "Hello"
+data_sub
+```
+
+### Create a data frame 
+
+A great way to store data in R is through data frames, which you have experienced already. A data frame looks like an Excel table. Each column contains one variable (or attribute) and each cell contains only one value (e.g., a number, a string, etc.). Below are base R syntax (no package required) to create a data frame. 
+
+```{r}
+# this code generates a test data frame that contains random values. 
+dt <- data.frame(
+  # fake GEOID
+  GEOID = c(10000, 10001, 10002, 10003), 
+  county = c('Example County1', 'Example County2', 'Example County3', 'Example County4'),
+  state = c('Michigan', 'Michigan', 'Michigan', 'Michigan'),
+  population = c(100,200,300,400), 
+  white_pct = c(0.8, 0.9, 0.95, 0.99),
+  median_income = c(50000, 60000, 70000, 80000),
+  test = c(1,2,3,4)
+  )
+```
+
+### Combine data frames 
+
+You can also combine data frames by column or by row. The code below shows you how to combine `data_sub` and `dt` by rows (i.e., append `dt` at the end of `data_sub`) and by columns (i.e., append `dt` to `data_sub` side by side) using `rbind` and `cbind`. Here, `r` stands fro `row` and `c` stands for `column`. 
+
+Note that for `rbind`, the two data frames need to have the same number of columns and column names. Similarly, for `cbind`, the two data frames needs to have the same number of rows (and row names if exist). 
+
+```{r}
+# dt has the same number of columns and column names as data_sub, thus can be binded by rows. 
+rbind(data_sub, dt)
+# dt only has four rows, thus cannot be binded to data_sub (nrow=10). We simply cbind data_sub to show the effect of cbind. 
+cbind(data_sub, data_sub)
+```
+
+## (Optional) Table data manipulation with tidyverse R packages 
+
+Are you tired of remembering which function does what? **The good news is, functions from `tidyverse` packages have more intuitive names!** Below we will go over the same operations above, but using `tidyverse` packages and [pipe syntax](https://style.tidyverse.org/pipes.html). 
+
+**Using tidyverse packages is the state-of-the-art for Data Science in R. If you are planning to use R in the future, I highly recommend learning tidyverse syntax.** We will also use some `tidyverse` syntax for demonstration in the future lab. Alternatively, you can compute everything in Base R syntax for all the labs, though the syntax may be more complicated. 
+
+Before you start, remember to install (if you have not installed it before) and load `tidyverse` library. 
+
+```{r}
+# install.packages("tidyverse")
+library(tidyverse)
+```
+
+<span style="color:purple">[zhixuan's comment]: you will see `%>%` in every chunk below. It is called the pipe. It takes the result on its left and passes it in as the first argument of the function on its right. So `data %>% rename(geoid = GEOID)` does the same thing as `rename(data, geoid = GEOID)`. With two pipes, `data %>% rename(geoid = GEOID) %>% colnames()` is the same as `colnames(rename(data, geoid = GEOID))`, but it reads left to right, so you can read each `%>%` as "and then". In RStudio, you can type it with Cmd + Shift + M (Ctrl + Shift + M on Windows).</span>
+
+<span style="color:purple">[zhixuan's comment]: you will also see a second pipe, `|>`, in newer code. `|>` has been built into R since version 4.1, so it works without loading any package. `%>%` comes from the `magrittr` package, and `library(tidyverse)` makes it available. For almost everything in this lab, the two do the same thing (the one exception is in the note at the end of this section). For example, `data_sub |> filter(population > 15000)` gives the same result as `data_sub %>% filter(population > 15000)`. These handouts mostly use `%>%`, but either one is fine in your own code. If you want Cmd + Shift + M to type `|>` instead, turn on "Use native pipe operator" under Tools > Global Options > Code.</span>
+
+### [Tidyverse] Rename 
+```{r}
+# rename column GEOID to lower case geoid, and then return column names of a data frame
+data %>% rename(geoid = GEOID) %>% colnames()
+```
+
+### [Tidyverse] Subset, Filter, and Remove NAs 
+```{r}
+# subset the first ten rows of data 
+data_sub <- data %>% slice(1:10)
+data_sub
+
+# filter rows with population > 15,000
+data_sub %>% filter(population > 15000)
+
+# drop rows with NA in population column (nothing changes coz data_sub has no NAs)
+data_sub %>% drop_na(population)
+
+# drop rows with NA in any columns (nothing changes coz data_sub has no NAs)
+data_sub %>% drop_na()
+```
+
+### [Tidyverse] Retrieve, Create, or Modify Columns 
+
+```{r}
+# retrieve data under population column 
+data_sub %>% pull(population)
+
+# create a new column of data 
+data_sub %>% mutate(test = c(1,2,3,4,5,6,7,8,9,10))
+
+# modify a column 
+data_sub %>% mutate(median_income = round(median_income, -2))
+```
+
+### [Tidyverse] Reorder, Select, or Drop Columns 
+```{r}
+# move median_income column to before population. 
+data_sub %>% relocate(median_income, .before = population)
+
+# move median_income column to be the first column 
+data_sub %>% relocate(median_income)
+
+# only keep columns GEOID, county, and population 
+data_sub %>% select(c(GEOID, county, population))
+
+# drop columns median_income 
+data_sub %>% select(-c(median_income))
+```
+
+### [Tidyverse] Combine data frames 
+```{r}
+# append dt data frame to data_sub by row 
+data_sub %>% bind_rows(dt)
+
+# append data_sub to itself by column. Note that tidyverse enforces unique column names, so duplicated column names are automatically added with indices.  
+data_sub %>% bind_cols(data_sub)
+```
+
+### [Tidyverse] Pipe all changes together!
+
+**None of the operations above have changed `data_sub` because none of the operations were ASSIGNED back to `data_sub` using `<-`**. The advantages of `tidyverse` is to combine all the changes together without doing assignments all the time. Here is an example of combing some of the operations above. 
+
+```{r}
+data_sub <- data_sub %>% 
+  # filter rows with population > 15,000
+  filter(population > 15000) %>% 
+  # remove rows with NA in population 
+  drop_na(population) %>% 
+  # create a column of test with values from 1 to the number of rows in the current data frame 
+  mutate(test = seq(1:nrow(.))) %>% 
+  # modify median_income column to have the values round up to 100
+  mutate(median_income = round(median_income, -2)) %>% 
+  # move median_income column to before population
+  relocate(median_income, .before = population) %>% 
+  # append dt by rows at the end of the data frame
+  bind_rows(dt)
+
+data_sub
+```
+
+<span style="color:purple">[zhixuan's comment]: here is one place where the two pipes are different. With `%>%`, a `.` stands for whatever came through the pipe, so `nrow(.)` above counts the rows left after the filter (7 here). `|>` does not understand `.`, so if you switch this chunk to `|>`, that line stops with "object '.' not found". A version that works with both pipes is `mutate(test = row_number())`, which numbers the rows 1, 2, 3, and so on. Also, `1:nrow(.)` already gives those numbers by itself, so the `seq()` around it is not needed. Another small difference is that `|>` always needs the parentheses. `data_sub %>% head` works, but with `|>` you have to write `data_sub |> head()`.</span>
+
+## Additional Resources 
+
+Wickham, H., Çetinkaya-Rundel, M., & Grolemund, G. (2023). R for Data Science (Section 3.1: Data Transformation; Section 5: Data tidying; Section 7: Data Import; Section 12-19: Transform). O'Reilly Media, Inc. https://r4ds.hadley.nz/data-transform
+
+## Practice Questions
+
+### Q1 
+Aim: this question tests you on debugging and data management (i.e., storing analysis results)
+
+The following code intends to subset the first ten rows of `sample.csv` and filter rows in `data_sub` that have percentage of white population greater than 90%. However, after running all the lines, `data_sub` is unchanged. Fix the issue so that `data_sub` should return seven rows (w/ white_pct > 0.9) instead of ten rows (unchanged, original data). 
+
+```{r eval=F}
+# this assumes your path has set to Lab2 folder
+# starter code
+data <- read.csv('sample.csv')
+data_sub <- data[1:10,]
+data_sub[data_sub$white_pct > 0.9,]
+data_sub
+```
+
+### Q2
+Aim: this question tests you on some common data manipulation (e.g., modifying columns in a dataframe)
+
+Write code to modify the `white_pct` column in `data_sub` so that the percentage of white population is in the unit of 100, rather than 1. For instance, when you type `data_sub$white_pct` in console, the first value returned should be 95 rather than 0.95.
+```{r eval=F}
+# this assumes your path has set to Lab2 folder
+# starter code 
+data <- read.csv('sample.csv')
+data_sub <- data[1:10,]
+```
+
+### Q3
+Aim: this question tests you on some common data manipulation (i.e., filtering rows by condition, renaming columns in a data frame, and retrieving data from data frames)
+
+Write code to perform the following operations on `data_sub`: filter `median_income` column in `data_sub` to be greater than 60000, rename the column name to `median_household_income`, and lastly retrieve values under the `county` column. Your output should looks like this: [1] "Allegan County" "Antrim County"  "Barry County" "Benzie County"
+
+```{r eval=F}
+# this assumes your path has set to Lab2 folder
+# starter code 
+data <- read.csv('sample.csv')
+data_sub <- data[1:10,]
+```
+
+&nbsp;
+&nbsp;

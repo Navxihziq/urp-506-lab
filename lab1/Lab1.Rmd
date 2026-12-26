@@ -1,0 +1,435 @@
+---
+title: "Lab 1: Introduction to R"
+output: html_document
+---
+
+**Xiaofan Liang** 
+**August 18th, 2025**
+
+**and Zhixuan Qi**
+**Updated on Dec 26th, 2026**
+
+This lab is adapted from the supporting materials of [Urban Analytics](https://github.com/alexsingleton/urban_analytics) and [R for Data Science](https://r4ds.hadley.nz/). You may be able to find some Python equivalent materials [here](https://github.com/alexsingleton/urban_analytics/tree/master/01_Introduction). 
+
+## Learning Objectives
+By the end of this practical lab you will be able to:
+
+* Install R and library packages
+* Calculate new values
+* Set and use variables
+* Understand the different types of operator
+* Create basic conditional statements
+* Create and use functions 
+
+## Installing and using R
+R is a statistical programming language which can be downloaded for free and installed on a range of different platforms including Windows, Mac OS and Linux (e.g. Ubuntu). The appropriate installation files for your computer operating system can be downloaded here: [cloud.r-project.org](https://cloud.r-project.org/). Alternatively, if you are using a managed systems (e.g. at a university or office) you might already find R installed.
+
+To make R function, commands are entered into the R terminal, which returns results. The R download contains a lot of pre-built functions referred to as "base R".
+
+R has a slightly different interface when running on either Windows, Mac OS or Linux; however, it is very common for R to be used within an Integrated Development Environment (IDE). The most common of these is R Studio which can be downloaded here: [www.rstudio.com/products/rstudio/#Desktop](https://www.rstudio.com/products/rstudio/#Desktop). R Studio provides a user friendly interface to R, and helps new users by integrating a series of the components of R into a single window interface.
+
+The R console (terminal) is visible in the bottom left of the interface and commands can be entered directly after the ">". To run a command, after this is type in you press enter/return. For example, try a simple arithmetic:
+
+```{r}
+1+5
+```
+
+### Install R packages
+
+The basic R functions can be expanded by installing additional "packages", for example:
+```{r, eval=FALSE}
+#Install / download the package ggplot2. We will use ggplot2 in Lab 4. 
+install.packages("ggplot2")
+#Loads the package which make the functions contained within it available to use
+library(ggplot2)
+```
+
+### Saving R files 
+
+Sometimes it is useful to store the code you are writing for later reuse. This is quite simple because R code can be stored in text files; these are typically given the extension `.R`. These files can also be opened within R studio, and can be created using the file menu. Open `.R` files are shown in the top left window. By highlighting code within this window and clicking the "Run" button, the commands are sent to the console and run. *This is a good way of saving your work!*. There are also other types of files which can be opened or created within R-Studio that produce an excellent way to embed analysis and interpretation in a single document. These are outside the scope of this practical, however, there are some great tutorials available here: [rmarkdown.rstudio.com/](http://rmarkdown.rstudio.com/).
+
+## Creating Objects (Variables) and their classes
+
+Objects (and sometimes called variables) in R are a way of storing values which can be returned for reuse later in your code. These use the "<-" symbol. For example:
+
+```{r}
+a <- 5
+b <- 10
+a + b
+```
+
+There are a range of different data types which include: numeric, integer, logical, character and complex (which isn't covered here). The following code illustrates how these variables can be assigned and their values checked. **Also - note that we can add comments to our code using the "#" symbol** - this is not run by the R compiler.
+
+```{r}
+#Creates a variable called z, which stores a numeric value
+z <- 54.8
+class(z) #class function returns the class of the object
+
+#Creates a variable called y, which stores a integer value
+y <- 51
+y #prints the value of a variable 
+
+#Creates variables c and d, then q which stores the output of the logical query
+c <- 5
+d <- 2
+q <- c < d #stores a true / false if d is greater than c
+q
+
+#Creates a variable called s, which stores a character value
+s <- "Hello"
+is.character(s) #a function to check if an object is a character - returns true or false
+```
+
+
+### Converting Between Object Classes
+
+Sometimes it is necessary to convert between different object types, for example, numeric to character or vice versa.
+
+```{r}
+u <- 4 #creates a numeric object
+as.character(u) #Converts the variable to a character, which is visible in the printed result as the number is surrounded by a double quote
+
+i <- "1" #creates a character object
+as.numeric(i) #Converts the character object to a numeric
+```
+
+What will happen if you try to combine objects that are different types? Try out the following codes and see what happen. Remember to create/define `i` as above first.  
+
+```{r eval=FALSE}
+i + as.numeric(i)
+i + i
+paste0(i, i)
+```
+
+What is going on? The first line returns error because you are trying to add a string to a number. The second line returns error because you cannot add two strings. **It is important to keep in mind the object classes so that you know what functions or operators are appropriate to use.** This is also a very common mistake (try to combine data in different classes without conversions) in data wrangling. To combine string data (string concatenation), use the `paste0` function. 
+
+### Vectors
+
+It is also possible to store multiple values of the same data type within an object which are called vectors. These are created using the `c()` function. For example:
+
+```{r}
+# creates a numeric vector
+v_1 <- c(2,3,5,6,7,8,9) 
+v_2 <- c(4,7,9,12,11,1,3) # creates a second numeric vector
+v_1 - v_2 # vectors can be used as variables with operators - this calculates the difference between v_1 and v_2 element by element
+v_1 * 10 #vectors can also be combined with constants
+
+# creates a character string vector
+v_3 <- c("I","like","R","it","is","fun")
+```
+
+It is also possible to extract an element of a vector using an index.
+
+```{r}
+#Returns the 4th element of the vector v_3
+v_3[4]
+```
+
+A further type of vector which includes mixed objects types are called "lists".
+
+```{r}
+#Create a mixed list containing two characters, two numbers and a list
+v_4 <- list("A", "B", 4, 5, v_1)
+```
+
+Accessing content of the list happens in the same way as a vector.
+
+```{r}
+# Return the second and fourth element of the list
+v_4[c(2,4)]
+```
+
+However, in order to reference part of the list directly a double square bracket is needed. This can also be combined with a second square bracket to pull elements of nested list.
+
+```{r}
+#Return the fifth element of the list directly
+v_4[[5]]
+#Return the fifth element of the list directly; then the 3rd and fourth elements of this list
+v_4[[5]][c(3,4)]
+```
+
+### Factors
+Factors are a further object type that R uses to manage **nominal and ordinal values**. These can be created from vectors; for example:
+
+```{r}
+#Create a nominal vector
+
+n <- c("London","New York","London","New York","Shanghai","Chicago","Chicago")
+is.character(n)
+o <- factor(n)
+# The object o is no longer a character vector
+is.character(o)
+is.factor(o)
+```
+
+It is also possible to check the "levels" used in a factor object; and can also be summarised using the summary function.
+
+```{r}
+levels(o) #returns the levels used int he factor
+summary(o) #returns the count items within the vector coded by each level
+```
+
+Ordinal variables have a slightly different specification; for example:
+
+```{r}
+responses <- c("Very Unhappy", "Unhappy","Very Unhappy", "Unhappy","Very Unhappy", "Unhappy", "Fine", "Happy", "Very Happy", "Fine", "Happy", "Very Happy", "Fine", "Happy", "Very Happy")
+
+p <- factor(responses, levels=c("Very Unhappy", "Unhappy", "Fine", "Happy", "Very Happy"), ordered=TRUE)
+table(p) #Works in the same way as summary
+```
+
+Factors are particularly important when you visualize ordinal and nominal data. Imagine an X-axis with ordinal data (e.g., a bar chart in a certain order), you will need to specify the levels for the X variable to order variables along the X-axis.  
+
+## Working with variables
+
+There are also a series of functions within base R that can work with variables or vectors. Details about how to use any R function can be found by using the `?` command. For example, in the case of `is.character`:
+
+```{r}
+?is.character()
+```
+
+
+### Character Functions
+
+```{r}
+#Character functions
+length(v_3) #Return the length of a string
+
+#Find out how many characters each element of a string contains
+nchar(v_3)
+
+#Create a new variable from the 2nd element of the vector v_3
+k <- v_3[2]
+
+#Use the substring function to extract characters between the 2-3rd characters
+substr(k,2,3)
+
+# Substitute an element of a string
+u <- "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+gsub("A","Z",u) #Replace the letter A with Z
+
+#Find the position of a string within a vector
+grep("R",v_3)
+
+#Split a string on a particular character; returns a two element vector
+u_2 <- strsplit(u,"D")
+u_2[1] #prints the first element of the vector
+
+#Concatenate strings
+paste("A","B")#combines the two strings with a space separating
+paste0("A","B")#combines the two strings without a space separating
+
+#Change the case of a string
+tolower(u)
+toupper("hello")
+```
+
+
+### Numeric Functions
+
+```{r}
+
+#Create a 100 random numbers
+h <- runif(100, 0.0, 1.0)
+
+# Min
+min(h)
+
+# Max
+max(h)
+
+# Standard Deviation
+sd(h)
+
+# Mean
+mean(h)
+
+# Median
+median(h)
+
+# Range
+range(h)
+
+#Round Variables
+round(5.75)
+
+#Square Root
+sqrt(5)
+
+#Log10
+log10(23)
+
+```
+
+It is also possible to generate a range of descriptive statistics using a summary function:
+
+```{r}
+summary(h)
+```
+
+### Operators
+
+There are a range of different operators that can be used to work with variables. These include standard arithmetic operators such as `+ - / *` or exponents can be made using a `^`.
+
+```{r}
+1 + 3
+3 - 2
+4 / 7
+8 * 2
+2^4
+```
+
+There are also logical operators that include:
+
+```{r}
+
+#Five less than seven?
+5 < 7
+
+#Eight more than 2?
+8 > 2
+
+#7 less than or equal to 5
+7<=5
+
+#2 more than or equal to 2
+2 >= 2
+
+#Is a the same as b
+a <- "Hello"
+b <- "Goodbye"
+a == b
+
+#Is a not equal to b
+a != b
+
+#Does a equal Hello, or b equal Dog?
+(a == "Hello") | (b == "Dog") #returns true because one side of the OR (|) operator is true
+
+#Does a equal Hello and b equal Dog?
+(a == "Hello") & (b == "Dog") #returns false because both sides of the AND (|) operator are not true
+
+```
+
+## Working with conditional statements
+
+In many analysis tasks there is a need to make decisions based upon a condition being met. These use a range of control structures which commonly include if and else. These are used with parentheses, with statements to be run between these being open and closed.
+
+```{r}
+a <- 10
+b <- 15
+
+if(a > b) {#Tests if a is greater than b (it isn't, so returns false)
+   a * 10 #this statement would be run only if the if had evaluated true
+} else { #the else condition is run because the if statement evaluated as false
+  a * 20
+}
+```
+
+## Working with functions
+
+You have already experienced functions in the examples above (e.g., `mean()`). Functions are useful if you have a repetitive process that you want to apply to data or visualization, but only changing a few parameters each time (e.g., apply the same visualization or processing to different variables). 
+
+In R, you can call a function in the following format:
+
+```{r eval=FALSE}
+function_name(argument1 = value1, argument2 = value2, ...)
+
+#if you know what argument1 and argument2 are, you may be able to skip them
+function_name(value1, value2, ...)
+```
+
+If this function is a base R function, you can find out the arguments and output value of this function using `?` mentioned above (e.g., `?mean`). If this function comes from a library, read the package documentation (e.g., CRAN, the official R package documentation source). 
+
+**Reading the function documentation is important as it helps you assign (input) values to (function) arguments in the order that a function is designed AND input the correct value types that a function accepts.**  
+
+To create your own function, follow this format:
+
+```{r}
+function_name <- function(input_argument) {
+  output_value <- process
+  return(output_value)
+}
+```
+
+Here is an example for a function call `add_one()`.
+
+```{r}
+add_one <- function(input) {
+  output <- input + 1
+  return(output)
+}
+
+add_one(1)
+```
+
+What will happen if you call the `add_one()` function multiple times? It should return the same value (=2). 
+
+```{r}
+add_one(1)
+add_one(1)
+```
+
+You can nest the functions or save the function output(s) in variables. Note that R (and Python) are procedural languages, and thus the variable `out` has been overwritten.
+
+```{r}
+#these two operations are equivalent
+add_one(add_one(1))
+
+out <- add_one(1)
+out
+#this line overwrite the value for out
+out <- add_one(out)
+out
+```
+
+## The R Environment
+
+Throughout this practical you have been creating R objects. If you have been doing this within the R Studio interface you will have seen these being created in the top right hand pane. However, you can also see what objects are within the environment using the ls() command.
+
+```{r}
+ls()
+```
+
+You can also save your R environment so that you can reload this later - this uses the save.image() function:
+
+```{r eval=FALSE}
+#Save an image
+save.image("Practical_1.RData")
+#Load an image
+load("Practical_1.RData")
+```
+
+# Three Practice Questions
+
+## Q1 
+
+This question explores how to run and debug code. Using the error message you receive, figure out why this code does not work? Fix it.
+```{r eval=FALSE}
+my_variable <- 10
+my_variabıe
+```
+
+## Q2 
+
+This question explores how to use indexing to retrieve values of a vector. Write a line of code to add the third element of `v` to `v2`. The output should be 15.  
+```{r eval=FALSE}
+v <- c(3, '7', 10)
+v2 <- ('5')
+```
+
+## Q3 
+This question tests you on basic functions and Booleans in R. Write a line of code that calculates how many values in `v` are less than 3. The output should be 2. 
+
+There are two ways to do this, either through writing a conditional statement, or through `sum()`. In R, `TRUE` value can be used as a numeric 1 (and FALSE as a numeric 0).  
+
+```{r eval=FALSE}
+v <- c(1,2,3,4)
+```
+
+# Further resources / training
+* [R for Data Science - 2nd Edition; Section 2: Workflow Basics](https://r4ds.hadley.nz/workflow-basics)
+* [R for Data Science - 2nd Edition; Section 8: Getting Help](https://r4ds.hadley.nz/workflow-help)
+
+&nbsp;
+&nbsp;
